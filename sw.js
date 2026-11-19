@@ -1,5 +1,5 @@
 // 我的美食地圖：離線快取。改版時把 VERSION 加一。
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL = `shell-${VERSION}`;
 const SHELL_FILES = [
   './', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
@@ -27,6 +27,18 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(req).then(res => {
       const copy = res.clone(); caches.open(SHELL).then(c => c.put('./index.html', copy)); return res;
     }).catch(() => caches.match('./index.html')));
+    return;
+  }
+
+  // 字型：用過就存起來
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    e.respondWith(caches.open('fonts-v1').then(async c => {
+      const hit = await c.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) c.put(req, res.clone());
+      return res;
+    }));
     return;
   }
 
