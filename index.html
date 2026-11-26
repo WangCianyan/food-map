@@ -262,6 +262,36 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
 .results li .muted{display:block;font-size:12.5px}
 .results .msg{font-size:12.5px;color:var(--ink-2);padding:2px 4px}
 
+/* ---------- 照片 ---------- */
+.ph-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}
+.ph{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--sunken)}
+.ph img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.ph .x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;line-height:26px;padding:0}
+.ph.loading::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--card) 60%,transparent),transparent);animation:shimmer 1s infinite}
+@keyframes shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.ph-add{aspect-ratio:1;border-radius:14px;border:2px dashed var(--line);background:var(--card);color:var(--ink-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:700;transition:transform .15s}
+.ph-add:active{transform:scale(.94)}
+.ph-add b{font-size:24px;line-height:1}
+.lab small{font-weight:400;margin-left:4px}
+.gallery{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 4px;scrollbar-width:none}
+.gallery::-webkit-scrollbar{display:none}
+.gallery button{position:relative;flex:0 0 86%;aspect-ratio:4/3;border:0;padding:0;border-radius:22px;overflow:hidden;scroll-snap-align:center;background:var(--sunken);box-shadow:var(--shadow-1);cursor:zoom-in}
+.gallery button:only-child{flex-basis:100%}
+.gallery img{width:100%;height:100%;object-fit:cover;display:block}
+.gallery .n{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px}
+.add-photo{border:2px dashed var(--line);background:none;border-radius:20px;padding:16px;color:var(--ink-2);font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .15s}
+.add-photo:active{transform:scale(.97)}
+.av{overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+
+#lightbox{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border-radius:0;background:#000;color:#fff;padding:0;animation:none}
+#lightbox::backdrop{background:#000}
+.lb-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;touch-action:pan-y}
+.lb-top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 10px max(14px,env(safe-area-inset-left,0px));background:linear-gradient(rgba(0,0,0,.55),transparent);z-index:2;font-weight:700}
+.lb-btn{width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:22px;line-height:1}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:2}
+.lb-prev{left:max(12px,env(safe-area-inset-left,0px))} .lb-next{right:max(12px,env(safe-area-inset-right,0px))}
+
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(16px);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;
   opacity:0;transition:.25s;z-index:3000;pointer-events:none;max-width:calc(100vw - 32px);box-shadow:var(--shadow-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast.show{opacity:1;transform:translateX(-50%)}
@@ -308,7 +338,8 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
         <button class="ibtn" id="menuBtn" title="更多" aria-label="更多">⋯</button>
         <div class="menu" id="menu" hidden>
           <button data-m="fit">🗺️ 顯示全部店家</button>
-          <button data-m="export">💾 匯出備份</button>
+          <button data-m="export">💾 匯出備份（含照片）</button>
+          <button data-m="export-lite">🗜️ 匯出備份（不含照片）</button>
           <button data-m="import">📂 匯入備份</button>
           <div class="hint" id="backupHint"></div>
         </div>
@@ -381,6 +412,11 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
         <div class="field"><label for="fDate">哪天去吃的</label><input id="fDate" type="date"></div>
       </div>
 
+      <div class="field"><span class="lab">照片<small class="muted" id="fPhCount"></small></span>
+        <div class="ph-grid" id="fPhotos"></div>
+        <input type="file" id="fPhotoInput" accept="image/*" multiple hidden>
+      </div>
+
       <div class="field"><span class="lab">在哪裡</span>
         <div class="loc-box">
           <div class="loc-now" id="fLoc"></div>
@@ -418,7 +454,15 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
   </form>
 </dialog>
 
+<dialog id="lightbox" aria-label="看照片">
+  <img class="lb-img" id="lbImg" alt="">
+  <div class="lb-top"><span id="lbCount"></span><button class="lb-btn" id="lbClose" aria-label="關閉">✕</button></div>
+  <button class="lb-btn lb-nav lb-prev" id="lbPrev" aria-label="上一張">‹</button>
+  <button class="lb-btn lb-nav lb-next" id="lbNext" aria-label="下一張">›</button>
+</dialog>
+
 <input type="file" id="importFile" accept=".json,application/json" hidden>
+<input type="file" id="quickPhoto" accept="image/*" multiple hidden>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -449,6 +493,74 @@ function guessEmoji(name, tags){
   return '🍽️';
 }
 const emojiOf = p => p.emoji || guessEmoji(p.name, p.tags);
+
+/* ---------- 照片（存在 IndexedDB，比 localStorage 大很多） ---------- */
+const MAX_PHOTOS = 12;
+const PhotoDB = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('foodmap-photos', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('photos');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => { dbp = null; rej(r.error); };
+  }));
+  const run = async (mode, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => {
+      const t = db.transaction('photos', mode);
+      const req = fn(t.objectStore('photos'));
+      t.oncomplete = () => res(req.result);
+      t.onerror = t.onabort = () => rej(t.error);
+    });
+  };
+  return {
+    put: (id, rec) => run('readwrite', st => st.put(rec, id)),
+    get: id => run('readonly', st => st.get(id)),
+    del: id => run('readwrite', st => st.delete(id))
+  };
+})();
+const urlCache = new Map();
+async function photoUrl(id, kind = 'thumb'){
+  const k = id + ':' + kind;
+  if (urlCache.has(k)) return urlCache.get(k);
+  const rec = await PhotoDB.get(id);
+  if (!rec) return null;
+  const u = URL.createObjectURL(rec[kind] || rec.full);
+  urlCache.set(k, u); return u;
+}
+function forgetPhoto(id){
+  for (const kind of ['thumb', 'full']){ const k = id + ':' + kind; if (urlCache.has(k)){ URL.revokeObjectURL(urlCache.get(k)); urlCache.delete(k); } }
+  return PhotoDB.del(id).catch(() => {});
+}
+function hydrate(root){
+  root.querySelectorAll('img[data-photo]:not([src])').forEach(async img => {
+    const u = await photoUrl(img.dataset.photo, img.dataset.kind || 'thumb').catch(() => null);
+    if (u) img.src = u;
+  });
+}
+async function decodeImage(file){
+  if (window.createImageBitmap){ try { return await createImageBitmap(file, { imageOrientation:'from-image' }); } catch {} }
+  return new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file); });
+}
+function drawJpeg(src, sx, sy, sw, sh, w, h, q){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(src, sx, sy, sw, sh, 0, 0, w, h);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('壓縮失敗')), 'image/jpeg', q));
+}
+async function addPhoto(file){
+  const img = await decodeImage(file);
+  const W = img.width, H = img.height;
+  if (!W || !H) throw new Error('讀不到照片');
+  const s = Math.min(1, 1600 / Math.max(W, H));
+  const full = await drawJpeg(img, 0, 0, W, H, Math.round(W * s), Math.round(H * s), .82);
+  const side = Math.min(W, H);
+  const thumb = await drawJpeg(img, (W - side) / 2, (H - side) / 2, side, side, 360, 360, .78);
+  const id = 'ph_' + uid();
+  await PhotoDB.put(id, { full, thumb, t:Date.now() });
+  return id;
+}
+const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+const dataURLToBlob = async u => (await fetch(u)).blob();
 
 function lsGet(k){ try { return localStorage.getItem(k); } catch { return null; } }
 function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch { return false; } }
@@ -536,7 +648,7 @@ function renderList(arr){
   const ref = state.me;
   el.innerHTML = arr.map(p => `
     <button class="card" data-id="${p.id}">
-      <div class="av ${p.status}">${emojiOf(p)}</div>
+      <div class="av ${p.status}">${p.photos[0] ? `<img data-photo="${p.photos[0]}" alt="">` : emojiOf(p)}</div>
       <div class="c-main">
         <div class="c-name">${esc(p.name)}</div>
         <div class="c-meta">
@@ -550,6 +662,7 @@ function renderList(arr){
         ${ref ? `<span>${fmtDist(distKm(ref, p))}</span>` : ''}
       </div>
     </button>`).join('');
+  hydrate(el);
 }
 
 function allTags(){
@@ -618,6 +731,7 @@ function renderDetail(p){
       <button class="back" data-d="back">‹ 返回清單</button>
       <button class="btn" data-d="edit">✏️ 編輯</button>
     </div>
+    ${p.photos.length ? `<div class="gallery">${p.photos.map((id, i) => `<button data-lb="${i}" aria-label="看大圖"><img data-photo="${id}" data-kind="full" alt="${esc(p.name)} 照片 ${i + 1}">${p.photos.length > 1 ? `<span class="n">${i + 1}/${p.photos.length}</span>` : ''}</button>`).join('')}</div>` : ''}
     <div class="d-hero">
       ${stamp}
       <div class="d-emoji ${p.status}">${emojiOf(p)}</div>
@@ -630,6 +744,7 @@ function renderDetail(p){
       <a class="act primary" href="${gmapsDir(p)}" target="_blank" rel="noopener">🧭 帶我去</a>
       <a class="act" href="${gmapsSearch(p)}" target="_blank" rel="noopener">🔎 看營業時間</a>
     </div>
+    ${p.photos.length ? '' : `<button class="add-photo" data-d="photo">📷 拍張照，記下這一餐</button>`}
     ${p.dishes ? `<div class="must"><b>必點</b>${esc(p.dishes)}</div>` : ''}
     ${p.tags.length || p.price ? `<div class="d-sec">
       ${p.tags.length ? `<div class="d-row"><span class="k">標籤</span><span class="v">${p.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</span></div>` : ''}
@@ -637,6 +752,7 @@ function renderDetail(p){
     </div>` : ''}
     ${p.note ? `<div class="d-sec"><span class="note-k">筆記</span><div class="note">${esc(p.note)}</div></div>` : ''}
     <div class="d-foot">${fmtDate(p.createdAt)} 加入${p.updatedAt !== p.createdAt ? ` · ${fmtDate(p.updatedAt)} 更新` : ''}</div>`;
+  hydrate($('#viewDetail'));
 }
 
 function sheetHeightPx(){ return isMobile() ? $('#sheet').getBoundingClientRect().height : 0; }
@@ -666,12 +782,59 @@ function closeDetail(){
   highlight(null);
 }
 $('#viewDetail').addEventListener('click', e => {
-  const b = e.target.closest('[data-d]'); if (!b) return;
   const p = places.find(x => x.id === state.sel);
+  const lb = e.target.closest('[data-lb]');
+  if (lb && p) return openLightbox(p.photos, +lb.dataset.lb);
+  const b = e.target.closest('[data-d]'); if (!b) return;
+  if (b.dataset.d === 'photo') return $('#quickPhoto').click();
   if (b.dataset.d === 'back') closeDetail();
   if (b.dataset.d === 'edit' && p) openForm(p);
   if (b.dataset.d === 'been' && p) openForm(p, { status:'been', visitedAt: p.visitedAt || today() });
 });
+
+/* 詳細頁直接加照片 */
+$('#quickPhoto').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  const p = places.find(x => x.id === state.sel); if (!p || !files.length) return;
+  const room = MAX_PHOTOS - p.photos.length;
+  if (files.length > room) toast(`一家店最多 ${MAX_PHOTOS} 張，只加前 ${room} 張`);
+  toast('📷 照片處理中…', 10000);
+  let ok = 0;
+  for (const f of files.slice(0, room)){ try { p.photos.push(await addPhoto(f)); ok++; } catch {} }
+  if (!ok){ toast('這張照片讀不到，換一張試試'); return; }
+  p.updatedAt = Date.now(); save(); render();
+  toast(`📷 已加上 ${ok} 張照片`);
+};
+
+/* 看大圖 */
+const LB = { list:[], i:0 };
+async function showLb(){
+  const img = $('#lbImg'); img.removeAttribute('src');
+  $('#lbCount').textContent = LB.list.length > 1 ? `${LB.i + 1} / ${LB.list.length}` : '';
+  $('#lbPrev').hidden = $('#lbNext').hidden = LB.list.length < 2;
+  const u = await photoUrl(LB.list[LB.i], 'full').catch(() => null);
+  if (u) img.src = u;
+}
+function openLightbox(list, i){
+  if (!list.length) return;
+  LB.list = list.slice(); LB.i = Math.min(Math.max(0, i), list.length - 1);
+  showLb(); $('#lightbox').showModal();
+}
+const lbStep = d => { if (LB.list.length < 2) return; LB.i = (LB.i + d + LB.list.length) % LB.list.length; showLb(); };
+$('#lbPrev').onclick = () => lbStep(-1);
+$('#lbNext').onclick = () => lbStep(1);
+$('#lbClose').onclick = () => $('#lightbox').close();
+$('#lightbox').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') lbStep(-1); if (e.key === 'ArrowRight') lbStep(1); });
+(() => {
+  let x0 = null;
+  const lb = $('#lightbox');
+  lb.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive:true });
+  lb.addEventListener('touchend', e => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 50) lbStep(dx < 0 ? 1 : -1);
+  });
+})();
 
 /* 今天吃什麼 */
 $('#diceBtn').onclick = () => {
@@ -725,7 +888,10 @@ $('#locBtn').onclick = () => locate(true).catch(() => {});
 /* ---------- 選單／備份 ---------- */
 function updateBackupHint(){
   const t = +lsGet(KEY_EXPORT);
-  $('#backupHint').textContent = '資料只存在這台裝置。' + (t ? `上次備份：${fmtDate(t)}` : '還沒備份過，建議偶爾匯出一份。');
+  const base = '資料和照片只存在這台裝置。' + (t ? `上次備份：${fmtDate(t)}` : '還沒備份過，建議偶爾匯出一份。');
+  $('#backupHint').textContent = base;
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate()
+    .then(e => { $('#backupHint').textContent = base + ` 目前用了 ${(e.usage / 1048576).toFixed(1)} MB。`; }).catch(() => {});
 }
 $('#menuBtn').onclick = e => { e.stopPropagation(); updateBackupHint(); $('#menu').hidden = !$('#menu').hidden; };
 document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) $('#menu').hidden = true; });
@@ -733,7 +899,8 @@ $('#menu').addEventListener('click', e => {
   const b = e.target.closest('[data-m]'); if (!b) return;
   $('#menu').hidden = true;
   if (b.dataset.m === 'fit') fitAll(true);
-  if (b.dataset.m === 'export') exportData();
+  if (b.dataset.m === 'export') exportData(true);
+  if (b.dataset.m === 'export-lite') exportData(false);
   if (b.dataset.m === 'import') $('#importFile').click();
 });
 function fitAll(warn){
@@ -741,41 +908,68 @@ function fitAll(warn){
   const pad = isMobile() ? { paddingTopLeft:[40, 60], paddingBottomRight:[40, sheetHeightPx() + 30], maxZoom:16 } : { padding:[50, 50], maxZoom:16 };
   map.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lng])), pad);
 }
-async function exportData(){
-  const json = JSON.stringify({ app:'my-food-map', version:1, exportedAt:new Date().toISOString(), places }, null, 2);
-  const filename = `美食地圖備份-${today().replace(/-/g, '')}.json`;
-  const done = () => { lsSet(KEY_EXPORT, String(Date.now())); toast(`💾 已匯出 ${places.length} 家店`); };
+async function exportData(withPhotos){
+  const data = { app:'my-food-map', version:2, exportedAt:new Date().toISOString(), places };
+  let nPhotos = 0;
+  if (withPhotos){
+    toast('💾 整理照片中…', 15000);
+    data.photos = {};
+    for (const p of places) for (const id of p.photos){
+      const rec = await PhotoDB.get(id).catch(() => null);
+      if (rec){ data.photos[id] = { full: await blobToDataURL(rec.full), thumb: await blobToDataURL(rec.thumb || rec.full) }; nPhotos++; }
+    }
+  }
+  const json = JSON.stringify(data);
+  const filename = `美食地圖備份-${today().replace(/-/g, '')}${withPhotos ? '' : '-不含照片'}.json`;
+  const done = () => { lsSet(KEY_EXPORT, String(Date.now())); toast(`💾 已匯出 ${places.length} 家店${withPhotos ? `、${nPhotos} 張照片` : ''}`); };
   if (isMobile() && navigator.canShare){
     const file = new File([json], filename, { type:'application/json' });
     if (navigator.canShare({ files:[file] })){
       try { await navigator.share({ files:[file], title:filename }); done(); return; }
-      catch (err){ if (err.name === 'AbortError') return; }
+      catch (err){ if (err.name === 'AbortError'){ toast('已取消匯出', 1500); return; } }
     }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([json], { type:'application/json' }));
   a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   done();
 }
 $('#importFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
+    toast('📂 讀取備份中…', 15000);
     const data = JSON.parse(await f.text());
     const list = Array.isArray(data) ? data : data.places;
     if (!Array.isArray(list)) throw new Error('這不是美食地圖的備份檔');
-    let added = 0, updated = 0;
+    let added = 0, updated = 0, nPhotos = 0;
+    const photos = (data && typeof data.photos === 'object' && data.photos) || {};
+    for (const [id, v] of Object.entries(photos)){
+      if (!/^ph_[\w]+$/.test(id) || !v || typeof v.full !== 'string' || !v.full.startsWith('data:image/')) continue;
+      if (await PhotoDB.get(id).catch(() => null)) continue;
+      try {
+        const full = await dataURLToBlob(v.full);
+        const thumb = typeof v.thumb === 'string' && v.thumb.startsWith('data:image/') ? await dataURLToBlob(v.thumb) : full;
+        await PhotoDB.put(id, { full, thumb, t:Date.now() }); nPhotos++;
+      } catch {}
+    }
     for (const raw of list){
       if (!raw || !raw.name || !isFinite(raw.lat) || !isFinite(raw.lng)) continue;
       const p = normalize(raw);
+      const have = [];
+      for (const id of p.photos) if (await PhotoDB.get(id).catch(() => null)) have.push(id);
+      p.photos = have;
       const i = places.findIndex(x => x.id === p.id);
       if (i < 0){ places.push(p); added++; }
-      else if ((p.updatedAt || 0) > (places[i].updatedAt || 0)){ places[i] = p; updated++; }
+      else if ((p.updatedAt || 0) > (places[i].updatedAt || 0)){
+        places[i].photos.filter(id => !p.photos.includes(id)).forEach(forgetPhoto);
+        places[i] = p; updated++;
+      }
     }
     save(); render(); fitAll(false);
-    toast(`📂 匯入完成：新增 ${added}、更新 ${updated}`);
-  } catch (err){ toast('匯入失敗：' + err.message); }
+    toast(`📂 匯入完成：新增 ${added}、更新 ${updated}${nPhotos ? `、照片 ${nPhotos} 張` : ''}`);
+  } catch (err){ toast('匯入失敗：' + (err.message || '檔案讀不到')); }
 };
 function normalize(r){
   return {
@@ -785,6 +979,7 @@ function normalize(r){
     tags: Array.isArray(r.tags) ? r.tags.map(String).filter(Boolean) : [],
     price: ['$','$$','$$$','$$$$'].includes(r.price) ? r.price : '',
     emoji: EMOJIS.includes(r.emoji) ? r.emoji : '',
+    photos: Array.isArray(r.photos) ? r.photos.filter(x => typeof x === 'string' && /^ph_[\w]+$/.test(x)).slice(0, MAX_PHOTOS) : [],
     dishes: String(r.dishes || ''), note: String(r.note || ''), address: String(r.address || ''),
     visitedAt: /^\d{4}-\d{2}-\d{2}$/.test(r.visitedAt || '') ? r.visitedAt : '',
     lat: +r.lat, lng: +r.lng, createdAt: +r.createdAt || Date.now(), updatedAt: +r.updatedAt || Date.now()
@@ -793,7 +988,7 @@ function normalize(r){
 
 /* ---------- 表單 ---------- */
 const dlg = $('#dlg');
-const F = { id:null, status:'want', rating:0, price:'', emoji:'', lat:null, lng:null };
+const F = { id:null, status:'want', rating:0, price:'', emoji:'', lat:null, lng:null, photos:[], added:new Set(), pending:0, saved:false, keep:false };
 
 $('#fStars').innerHTML = [1,2,3,4,5].map(n => `<button type="button" data-n="${n}" aria-label="${n} 星">★</button>`).join('') + '<span class="lv"></span>';
 $('#fEmojiGrid').innerHTML = `<button type="button" class="auto" data-e="">自動</button>` + EMOJIS.map(e => `<button type="button" data-e="${e}">${e}</button>`).join('');
@@ -803,6 +998,8 @@ function openForm(p, preset = {}){
   const d = Object.assign({ name:'', status:'want', rating:0, tags:[], price:'', emoji:'', dishes:'', note:'', address:'', lat:null, lng:null, visitedAt:'' }, p || {}, preset);
   F.id = isEdit ? d.id : null; F.status = d.status; F.rating = d.rating || 0; F.price = d.price || ''; F.emoji = d.emoji || '';
   F.lat = d.lat; F.lng = d.lng;
+  F.photos = [...(d.photos || [])]; F.added = new Set(); F.pending = 0; F.saved = false; F.keep = false;
+  renderFormPhotos();
   $('#fName').value = d.name; $('#fDate').value = d.visitedAt || '';
   $('#fTags').value = (d.tags || []).join(', ');
   $('#fDishes').value = d.dishes; $('#fNote').value = d.note; $('#fAddr').value = d.address;
@@ -854,6 +1051,46 @@ $('#fTagSug').onclick = e => {
   $('#fTags').value = [...parseTags($('#fTags').value), b.dataset.t].join(', '); syncForm();
 };
 
+/* 表單裡的照片 */
+function renderFormPhotos(){
+  const g = $('#fPhotos');
+  g.innerHTML = F.photos.map(id => `<div class="ph"><img data-photo="${id}" alt="照片"><button type="button" class="x" data-rm="${id}" aria-label="移除這張">✕</button></div>`).join('')
+    + '<div class="ph loading"></div>'.repeat(F.pending)
+    + (F.photos.length + F.pending < MAX_PHOTOS ? `<button type="button" class="ph-add" id="fPhAdd"><b>📷</b>${F.photos.length ? '再加' : '加照片'}</button>` : '');
+  $('#fPhCount').textContent = F.photos.length ? `${F.photos.length}/${MAX_PHOTOS}` : '';
+  hydrate(g);
+}
+$('#fPhotos').onclick = e => {
+  const rm = e.target.closest('[data-rm]');
+  if (rm){ F.photos = F.photos.filter(x => x !== rm.dataset.rm); renderFormPhotos(); return; }
+  if (e.target.closest('.ph-add')) return $('#fPhotoInput').click();
+  const img = e.target.closest('img[data-photo]');
+  if (img) openLightbox(F.photos, F.photos.indexOf(img.dataset.photo));
+};
+$('#fPhotoInput').onchange = async e => {
+  const room = MAX_PHOTOS - F.photos.length - F.pending;
+  const files = [...e.target.files]; e.target.value = '';
+  if (files.length > room) toast(`一家店最多 ${MAX_PHOTOS} 張，只加前 ${room} 張`);
+  const todo = files.slice(0, room);
+  F.pending += todo.length; renderFormPhotos();
+  const session = F.added;
+  let bad = 0;
+  for (const f of todo){
+    let id = null;
+    try { id = await addPhoto(f); } catch { bad++; }
+    if (F.added !== session){ if (id) forgetPhoto(id); continue; }  // 表單已經關掉了
+    if (id){ F.photos.push(id); F.added.add(id); }
+    F.pending--; renderFormPhotos();
+  }
+  if (bad) toast(`有 ${bad} 張照片讀不到（格式不支援），換一張試試`);
+};
+// 表單沒儲存就關掉 → 把這次新加的照片丟掉
+dlg.addEventListener('close', () => {
+  if (F.keep){ F.keep = false; return; }
+  if (!F.saved) F.added.forEach(forgetPhoto);
+  F.added = new Set();
+});
+
 function setLoc(lat, lng, addr){
   F.lat = lat; F.lng = lng;
   if (addr && !$('#fAddr').value) $('#fAddr').value = addr;
@@ -863,6 +1100,7 @@ $('#fHere').onclick = () => locate(false).then(me => { setLoc(me.lat, me.lng); r
 
 /* 在地圖上選位置 */
 $('#fPick').onclick = () => {
+  F.keep = true;
   dlg.close();
   document.body.classList.add('picking');
   $('#crossMk').textContent = $('#fEmojiBtn').textContent;
@@ -950,17 +1188,20 @@ $('#form').addEventListener('submit', e => {
   const name = $('#fName').value.trim();
   if (!name){ toast('先幫這家店取個名字'); $('#fName').focus(); return; }
   if (F.lat == null){ toast('還沒設定位置喔'); return; }
+  if (F.pending){ toast('照片還在處理，等一下下'); return; }
   const now = Date.now();
   const old = places.find(x => x.id === F.id);
+  if (old) old.photos.filter(id => !F.photos.includes(id)).forEach(forgetPhoto);
+  F.added.forEach(id => { if (!F.photos.includes(id)) forgetPhoto(id); });
   const p = normalize({
-    id: F.id || uid(), name, status: F.status, rating: F.status === 'been' ? F.rating : 0, emoji: F.emoji,
+    id: F.id || uid(), name, status: F.status, rating: F.status === 'been' ? F.rating : 0, emoji: F.emoji, photos: F.photos,
     tags: parseTags($('#fTags').value), price: F.price, dishes: $('#fDishes').value.trim(), note: $('#fNote').value.trim(),
     address: $('#fAddr').value.trim(), visitedAt: F.status === 'been' ? $('#fDate').value : '',
     lat: F.lat, lng: F.lng, createdAt: old ? old.createdAt : now, updatedAt: now
   });
   const becameBeen = old && old.status === 'want' && p.status === 'been';
   if (old) places[places.indexOf(old)] = p; else { places.push(p); state.dropId = p.id; }
-  save(); dlg.close();
+  save(); F.saved = true; dlg.close();
   state.sel = p.id;
   render(); openDetail(p.id, !old);
   toast(becameBeen ? `😋 吃過「${p.name}」了！` : old ? '✓ 已更新' : `✨ 已加入「${p.name}」`);
@@ -971,6 +1212,7 @@ $('#fDel').onclick = () => {
   const b = $('#fDel');
   if (!b.classList.contains('armed')){ b.classList.add('armed'); b.textContent = '再按一次刪除'; delTimer = setTimeout(disarmDelete, 3000); return; }
   const p = places.find(x => x.id === F.id); if (!p) return;
+  p.photos.forEach(forgetPhoto);
   places = places.filter(x => x.id !== p.id); save(); dlg.close(); closeDetail(); render(); toast(`🗑️ 已刪除「${p.name}」`);
 };
 $('#fCancel').onclick = $('#fClose').onclick = () => dlg.close();
