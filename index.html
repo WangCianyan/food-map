@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>我的美食地圖</title>
+<meta name="description" content="記下想吃的店，也記下好吃的店。只存在自己裝置的私人美食手帳。">
 <meta name="theme-color" content="#fffaf3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#191513" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="icon-192.png">
@@ -18,13 +19,14 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
 <style>
-/* 版面：電腦＝左側手帳欄＋右側地圖；手機＝全螢幕地圖＋可拉動的底部抽屜。
+/* 版面：電腦＝左側手帳欄＋右側地圖；手機＝全螢幕地圖＋可拖拉的底部抽屜。
    視覺：番茄紅（吃過、印章）＋芥末黃（想吃、書籤），粉圓體當標題字。 */
 :root{
   --paper:#fffaf3; --card:#ffffff; --sunken:#f6eee3; --ink:#2b211c; --ink-2:#7d6c61; --line:#efe4d7;
   --tomato:#e5482d; --tomato-soft:#fde8e2; --mustard:#eaa53c; --mustard-ink:#b5700c; --mustard-soft:#fcf1dc;
-  --star:#f5b301; --me:#1c7ed6;
+  --star:#f5b301; --me:#1c7ed6; --ok:#2f9e44;
   --shadow-1:0 1px 2px rgba(80,45,20,.06),0 4px 14px rgba(80,45,20,.07);
   --shadow-2:0 14px 44px rgba(80,45,20,.2);
   --tile-filter:saturate(.7) brightness(1.03);
@@ -33,15 +35,22 @@
   --sheet-peek:calc(162px + env(safe-area-inset-bottom,0px));
 }
 @media (prefers-color-scheme: dark){
-  :root{
+  :root:not([data-theme="light"]){
     --paper:#191513; --card:#241e1a; --sunken:#2e2622; --ink:#f3eae2; --ink-2:#a8988d; --line:#3a302a;
     --tomato:#ff6a4d; --tomato-soft:#3e221c; --mustard:#f5b556; --mustard-ink:#f5b556; --mustard-soft:#3a2c17;
-    --star:#ffc531; --me:#4dabf7;
-    --shadow-1:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);
-    --shadow-2:0 14px 44px rgba(0,0,0,.55);
+    --star:#ffc531; --me:#4dabf7; --ok:#51cf66;
+    --shadow-1:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); --shadow-2:0 14px 44px rgba(0,0,0,.55);
     --tile-filter:invert(.92) hue-rotate(180deg) saturate(.45) brightness(.95) contrast(.9);
     color-scheme:dark;
   }
+}
+:root[data-theme="dark"]{
+  --paper:#191513; --card:#241e1a; --sunken:#2e2622; --ink:#f3eae2; --ink-2:#a8988d; --line:#3a302a;
+  --tomato:#ff6a4d; --tomato-soft:#3e221c; --mustard:#f5b556; --mustard-ink:#f5b556; --mustard-soft:#3a2c17;
+  --star:#ffc531; --me:#4dabf7; --ok:#51cf66;
+  --shadow-1:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); --shadow-2:0 14px 44px rgba(0,0,0,.55);
+  --tile-filter:invert(.92) hue-rotate(180deg) saturate(.45) brightness(.95) contrast(.9);
+  color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
@@ -53,22 +62,23 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--tomato);outline-offset:2px}
 [hidden]{display:none!important}
-.muted{color:var(--ink-2)}
+.muted{color:var(--ink-2)} .small{font-size:12.5px}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
 
 /* ---------- 側欄／抽屜 ---------- */
 .sheet{position:relative;z-index:500;background:var(--paper);display:flex;flex-direction:column;min-height:0;box-shadow:1px 0 0 var(--line)}
 .grab{display:none}
 .sheet-head{padding:18px 18px 12px;display:flex;flex-direction:column;gap:14px;flex:none}
-.brand-row{display:flex;align-items:center;gap:10px}
-.logo{width:40px;height:40px;border-radius:12px;flex:none;box-shadow:var(--shadow-1)}
-.brand{flex:1;min-width:0}
-.brand h1{font:400 21px/1.15 var(--font-display);margin:0;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brand p{margin:2px 0 0;font-size:12.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ibtn{width:40px;height:40px;border-radius:13px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-size:18px;flex:none;transition:transform .15s,background .15s}
+.brand-row{display:flex;align-items:center;gap:8px}
+.logo{width:38px;height:38px;border-radius:12px;flex:none;box-shadow:var(--shadow-1)}
+.brand{flex:1;min-width:0;margin-left:2px}
+.brand h1{font:400 20px/1.15 var(--font-display);margin:0;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand p{margin:2px 0 0;font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ibtn{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-size:17px;flex:none;transition:transform .15s,background .15s}
 .ibtn:hover{background:var(--sunken)}
 .ibtn:active{transform:scale(.9)}
-.add{height:40px;border:0;border-radius:13px;padding:0 15px;background:var(--tomato);color:#fff;font-weight:700;display:flex;align-items:center;gap:4px;flex:none;
+.ibtn.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.add{height:38px;border:0;border-radius:12px;padding:0 13px;background:var(--tomato);color:#fff;font-weight:700;display:flex;align-items:center;gap:3px;flex:none;
   box-shadow:0 6px 16px color-mix(in srgb,var(--tomato) 38%,transparent);transition:transform .15s}
 .add:active{transform:scale(.94)}
 .add span{font-size:20px;line-height:1;margin-top:-2px}
@@ -87,18 +97,22 @@ button{cursor:pointer}
 .searchbox svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--ink-2)}
 .search{width:100%;border:1px solid var(--line);background:var(--card);border-radius:13px;padding:9px 12px 9px 34px;min-width:0}
 .search:focus,.field input:focus,.field textarea:focus{outline:2px solid var(--tomato);outline-offset:-1px}
-select.sort{border:1px solid var(--line);background:var(--card);border-radius:13px;padding:0 10px;flex:none}
+select.sort{border:1px solid var(--line);background:var(--card);border-radius:13px;padding:0 8px;flex:none}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -18px;padding:0 18px 2px}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;font-size:13px;white-space:nowrap;transition:all .15s}
 .chip.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.chip.view-chip.on{background:var(--me);border-color:var(--me);color:#fff}
+.chip small{opacity:.6;margin-left:3px}
+.result-line{font-size:12px;color:var(--ink-2);padding:0 4px}
 
-.list{flex:1;overflow-y:auto;min-height:0;padding:4px 14px 28px;display:flex;flex-direction:column;gap:8px}
-.card{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;background:var(--card);border-radius:18px;padding:10px 12px;box-shadow:var(--shadow-1);transition:transform .15s}
-.card:hover{transform:translateY(-1px)}
+.list{flex:1;overflow-y:auto;min-height:0;padding:4px 14px 28px;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain}
+.card{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:2px solid transparent;background:var(--card);border-radius:18px;padding:9px 11px;box-shadow:var(--shadow-1);transition:transform .15s,border-color .15s}
+.card:hover{transform:translateY(-1px);border-color:var(--line)}
 .card:active{transform:scale(.98)}
-.av{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;font-size:25px;flex:none}
+.av{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;font-size:25px;flex:none;overflow:hidden}
 .av.want{background:var(--mustard-soft)} .av.been{background:var(--tomato-soft)}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
 .c-main{flex:1;min-width:0}
 .c-name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .c-meta{display:flex;gap:4px 6px;align-items:center;font-size:12.5px;color:var(--ink-2);margin-top:2px;flex-wrap:wrap}
@@ -115,18 +129,22 @@ select.sort{border:1px solid var(--line);background:var(--card);border-radius:13
 .empty h3{font:400 19px/1.3 var(--font-display);color:var(--ink);margin:4px 0 0}
 .empty p{margin:0;font-size:13.5px;max-width:30ch}
 .empty .add{margin-top:10px}
+.empty .btn{margin-top:6px}
 
-/* ---------- 店家詳細 ---------- */
-.detail{flex:1;overflow-y:auto;min-height:0;padding:0 16px 28px;display:flex;flex-direction:column;gap:12px;animation:slideIn .25s ease-out}
-@keyframes slideIn{from{opacity:0;transform:translateX(16px)}}
+/* ---------- 店家詳細／回顧 ---------- */
+.detail{flex:1;overflow-y:auto;min-height:0;padding:0 16px 28px;display:flex;flex-direction:column;gap:12px;animation:slideIn .25s ease-out;overscroll-behavior:contain}
 .detail>*{flex:none}
-.d-bar{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:var(--paper);padding:4px 0;z-index:2}
+@keyframes slideIn{from{opacity:0;transform:translateX(16px)}}
+.d-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:0;background:var(--paper);padding:4px 0;z-index:2}
+.d-bar .sp{flex:1}
 .back{border:0;background:none;color:var(--ink-2);font-weight:600;padding:8px 4px 8px 0;display:flex;align-items:center;gap:4px}
 .d-hero{position:relative;background:var(--card);border-radius:24px;padding:18px;box-shadow:var(--shadow-1);display:flex;flex-direction:column;gap:8px;overflow:hidden}
 .d-emoji{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;font-size:36px}
 .d-emoji.want{background:var(--mustard-soft)} .d-emoji.been{background:var(--tomato-soft)}
 .d-name{font:400 26px/1.25 var(--font-display);margin:4px 0 0;text-wrap:balance;word-break:break-word}
 .d-addr{font-size:13px;color:var(--ink-2)}
+.d-sub{display:flex;flex-wrap:wrap;gap:6px}
+.d-sub span{font-size:12.5px;font-weight:600;background:var(--sunken);border-radius:999px;padding:2px 10px;color:var(--ink-2)}
 .d-rating{display:flex;align-items:center;gap:10px;margin-top:2px}
 .d-rating .big{font:400 36px/1 var(--font-display);color:var(--tomato)}
 .d-rating .stars{font-size:19px;display:block}
@@ -137,14 +155,14 @@ select.sort{border:1px solid var(--line);background:var(--card);border-radius:13
 .stamp.want{border:3px dashed var(--mustard);color:var(--mustard-ink)}
 @keyframes stampIn{from{transform:rotate(-14deg) scale(1.8);opacity:0}}
 .d-sec{background:var(--card);border-radius:20px;padding:14px 16px;box-shadow:var(--shadow-1);display:flex;flex-direction:column;gap:10px}
+.sec-h{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:var(--ink-2);font-weight:700}
 .d-row{display:flex;gap:12px;align-items:baseline;font-size:14px}
 .d-row .k{flex:none;width:40px;color:var(--ink-2);font-size:12.5px}
-.d-row .v{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
-.must{background:var(--mustard-soft);border-radius:14px;padding:10px 12px;font-size:14px}
+.d-row .v{display:flex;flex-wrap:wrap;gap:5px;min-width:0;word-break:break-all}
+.must{background:var(--mustard-soft);border-radius:16px;padding:10px 12px;font-size:14px}
 .must b{display:block;font-size:12px;color:var(--mustard-ink);margin-bottom:2px}
 .note{white-space:pre-wrap;line-height:28px;font-size:14.5px;padding:0 2px;word-break:break-word;
   background:repeating-linear-gradient(transparent 0 27px,var(--line) 27px 28px)}
-.note-k{font-size:12px;color:var(--ink-2);font-weight:700}
 .d-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .act{border:1px solid var(--line);background:var(--card);border-radius:15px;padding:12px 8px;font-weight:700;text-decoration:none;color:var(--ink);
   display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .15s;white-space:nowrap}
@@ -152,7 +170,44 @@ select.sort{border:1px solid var(--line);background:var(--card);border-radius:13
 .act.primary{background:var(--tomato);border-color:var(--tomato);color:#fff;box-shadow:0 6px 16px color-mix(in srgb,var(--tomato) 30%,transparent)}
 .act.yellow{background:var(--mustard-soft);border-color:var(--mustard);color:var(--mustard-ink)}
 .act.wide{grid-column:1/-1}
+.d-mini{display:flex;gap:8px;flex-wrap:wrap}
+.d-mini>*{flex:1 1 0;min-width:0;border:1px solid var(--line);background:var(--card);border-radius:13px;padding:9px 6px;font-size:13.5px;font-weight:600;color:var(--ink);text-decoration:none;
+  display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden}
 .d-foot{font-size:12px;color:var(--ink-2);text-align:center}
+.visits{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.visits li{position:relative;display:flex;gap:10px;align-items:baseline;padding:0 0 12px 18px;font-size:14px}
+.visits li::before{content:"";position:absolute;left:3px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--tomato)}
+.visits li::after{content:"";position:absolute;left:7px;top:18px;bottom:0;width:1px;background:var(--line)}
+.visits li:last-child{padding-bottom:0}
+.visits li:last-child::after{display:none}
+.visits .vd{flex:none;font-weight:700;font-variant-numeric:tabular-nums}
+.visits .vn{flex:1;color:var(--ink-2);min-width:0;word-break:break-word}
+.visits .vx{flex:none;border:0;background:none;color:var(--ink-2);padding:0 4px;font-size:12px;opacity:.6}
+
+/* 回顧頁 */
+.r-hero{background:var(--tomato-soft);border-radius:24px;padding:20px 18px;display:flex;flex-direction:column;gap:6px}
+.r-hero .eyebrow{font-size:12px;font-weight:700;letter-spacing:1px;color:var(--tomato)}
+.r-hero h2{font:400 28px/1.3 var(--font-display);margin:0}
+.r-hero h2 b{font-weight:400;color:var(--tomato);font-size:36px}
+.r-hero p{margin:0;color:var(--ink-2);font-size:13.5px}
+.months{display:flex;gap:4px;height:120px;align-items:stretch}
+.mcol{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.mc{font-size:11px;color:var(--ink-2);height:14px;font-variant-numeric:tabular-nums}
+.mtrack{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center}
+.mbar{width:70%;max-width:18px;min-height:3px;border-radius:5px 5px 2px 2px;background:var(--mustard)}
+.mcol.now .mbar{background:var(--tomato)}
+.ml{font-size:10.5px;color:var(--ink-2)}
+.rrow{display:flex;align-items:center;gap:10px;font-size:13px}
+.rrow span{flex:none;width:30px;color:var(--star);font-weight:700}
+.rtrack{flex:1;height:10px;border-radius:5px;background:var(--sunken);overflow:hidden}
+.rtrack i{display:block;height:100%;border-radius:5px;background:var(--star)}
+.rrow b{flex:none;width:24px;text-align:right;font-variant-numeric:tabular-nums}
+.tagcloud{display:flex;flex-wrap:wrap;gap:6px}
+.mini{display:flex;gap:10px;align-items:center;width:100%;border:0;background:var(--sunken);border-radius:14px;padding:7px 10px;text-align:left}
+.mini .av{width:38px;height:38px;border-radius:11px;font-size:20px}
+.mini .mn{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .ms{flex:none;font-size:12.5px;color:var(--ink-2)}
+.mini-list{display:flex;flex-direction:column;gap:6px}
 
 /* ---------- 地圖 ---------- */
 .map-wrap{position:relative;min-width:0}
@@ -164,23 +219,30 @@ select.sort{border:1px solid var(--line);background:var(--card);border-radius:13
 .leaflet-control-layers{border:0!important;border-radius:12px!important;box-shadow:var(--shadow-1)!important}
 .leaflet-control-attribution{font-size:10px;background:color-mix(in srgb,var(--card) 75%,transparent)!important;color:var(--ink-2)!important}
 .leaflet-control-attribution a{color:var(--ink-2)!important}
-.map-btns{position:absolute;right:10px;bottom:24px;z-index:450;display:flex;flex-direction:column;gap:8px;transition:bottom .3s}
-.map-btns{align-items:flex-end}
+.leaflet-cluster-anim .leaflet-marker-icon,.leaflet-cluster-anim .leaflet-marker-shadow{transition:transform .3s ease-out,opacity .3s ease-in}
+.map-btns{position:absolute;right:10px;bottom:24px;z-index:450;display:flex;flex-direction:column;align-items:flex-end;gap:8px;transition:bottom .3s}
 .map-btns .ibtn{box-shadow:var(--shadow-1);border:0;width:44px;height:44px;border-radius:14px}
+.map-btns svg{width:20px;height:20px}
 .dice{border:0;height:44px;border-radius:999px;padding:0 16px;background:var(--ink);color:var(--paper);font:400 15px/1 var(--font-display);box-shadow:var(--shadow-2);transition:transform .15s;white-space:nowrap}
 .dice:hover{transform:translateY(-1px)}
 .dice:active{transform:scale(.94) rotate(-2deg)}
-.map-btns svg{width:20px;height:20px}
 
 .mk{position:relative;width:40px;height:40px;border-radius:50%;background:var(--card);border:3px solid var(--mustard);display:grid;place-items:center;font-size:20px;line-height:1;
   box-shadow:0 3px 8px rgba(0,0,0,.28);transition:transform .2s cubic-bezier(.3,1.5,.6,1)}
 .mk::after{content:"";position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);border:6px solid transparent;border-top:8px solid var(--mustard);border-bottom:0}
 .mk.been{border-color:var(--tomato)} .mk.been::after{border-top-color:var(--tomato)}
 .mk .r{position:absolute;top:-8px;right:-10px;background:var(--tomato);color:#fff;font:700 10.5px/1 var(--font-body);padding:3px 5px;border-radius:999px;border:2px solid var(--card)}
-.mk:hover{transform:scale(1.1)}
+.mk .lbl{display:none;position:absolute;top:47px;left:50%;transform:translateX(-50%);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  background:var(--card);color:var(--ink);font:700 11.5px/1.4 var(--font-body);padding:1px 8px;border-radius:999px;box-shadow:var(--shadow-1)}
+.show-labels .mk .lbl,.mk.sel .lbl,.mk.hover .lbl{display:block}
+.mk:hover,.mk.hover{transform:scale(1.15)}
 .mk.sel{transform:scale(1.3) translateY(-5px)}
 .mk.drop{animation:drop .6s cubic-bezier(.3,1.6,.5,1)}
 @keyframes drop{from{transform:translateY(-40px);opacity:0}}
+.cl{width:52px;height:52px;border-radius:50%;background:var(--card);border:3px solid var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.3);transition:transform .15s}
+.cl:hover{transform:scale(1.08)}
+.cl b{font:400 18px/1 var(--font-display);color:var(--ink)}
+.cl span{font-size:11px;line-height:1.2;letter-spacing:-1px}
 .me-dot{width:18px;height:18px;border-radius:50%;background:var(--me);border:3px solid #fff;box-shadow:0 0 0 0 color-mix(in srgb,var(--me) 50%,transparent);animation:pulse 2s infinite}
 @keyframes pulse{70%{box-shadow:0 0 0 14px transparent}100%{box-shadow:0 0 0 0 transparent}}
 
@@ -200,21 +262,23 @@ select.sort{border:1px solid var(--line);background:var(--card);border-radius:13
 .btn:active{transform:scale(.96)}
 .btn.primary{background:var(--tomato);border-color:var(--tomato);color:#fff}
 .btn.danger{color:var(--tomato);border-color:transparent;background:transparent}
-.btn.danger.armed{background:var(--tomato);color:#fff}
+.btn.big{padding:13px 18px;font-size:16px;border-radius:15px;width:100%}
 
 /* 選單 */
 .menu-wrap{position:relative}
-.menu{position:absolute;right:0;top:46px;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-2);padding:6px;min-width:220px;z-index:1000;animation:pop .15s ease-out}
+.menu{position:absolute;right:0;top:44px;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-2);padding:6px;min-width:230px;z-index:1000;animation:pop .15s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.97)}}
 .menu button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-radius:10px}
 .menu button:hover{background:var(--sunken)}
-.menu .hint{padding:8px 12px 6px;font-size:12px;color:var(--ink-2);border-top:1px solid var(--line);margin-top:4px;line-height:1.5}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.menu .hint{padding:8px 12px 6px;font-size:12px;color:var(--ink-2);line-height:1.5}
 
-/* ---------- 表單 ---------- */
+/* ---------- 對話框共用 ---------- */
 dialog{border:0;border-radius:24px;padding:0;background:var(--paper);color:var(--ink);width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 40px);box-shadow:var(--shadow-2)}
 dialog[open]{animation:rise .25s cubic-bezier(.2,.9,.3,1)}
 @keyframes rise{from{opacity:0;transform:translateY(24px)}}
 dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
+dialog.small{width:min(420px,calc(100vw - 32px))}
 .dlg{display:flex;flex-direction:column;max-height:calc(100dvh - 40px)}
 .dlg-head{padding:16px 18px 10px;display:flex;align-items:center;gap:10px}
 .dlg-head h2{font:400 21px/1.2 var(--font-display);margin:0;flex:1}
@@ -223,8 +287,10 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
 .dlg-foot .sp{flex:1}
 .field{display:flex;flex-direction:column;gap:6px}
 .field>label,.field>.lab{font-size:13px;color:var(--ink-2);font-weight:600}
+.lab small{font-weight:400;margin-left:4px}
 .field input,.field textarea{border:1px solid var(--line);background:var(--card);border-radius:13px;padding:10px 12px;width:100%}
 .field textarea{resize:vertical;min-height:84px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .name-row{display:flex;gap:10px;align-items:center}
 .emoji-btn{width:56px;height:56px;border-radius:18px;border:2px dashed var(--line);background:var(--card);font-size:30px;flex:none;display:grid;place-items:center;transition:transform .15s}
 .emoji-btn:active{transform:scale(.92)}
@@ -240,7 +306,7 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
 .status-pick button[data-v=want].on{border-color:var(--mustard);background:var(--mustard-soft)}
 .status-pick button[data-v=been].on{border-color:var(--tomato);background:var(--tomato-soft)}
 .been-box{background:var(--card);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow-1)}
-.starpick{display:flex;align-items:center;gap:2px}
+.starpick{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
 .starpick button{border:0;background:none;font-size:36px;line-height:1;padding:0 2px;color:var(--line);transition:transform .15s,color .15s}
 .starpick button.on{color:var(--star)}
 .starpick button.pop{animation:starpop .3s}
@@ -252,7 +318,7 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
 .loc-box{background:var(--card);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--shadow-1)}
 .loc-now{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:6px}
 .loc-now.unset{color:var(--tomato)}
-.loc-now.ok{color:#2f9e44}
+.loc-now.ok{color:var(--ok)}
 .row{display:flex;gap:8px}
 .row>.btn{flex:1}
 .loc-box .search{padding-left:12px;background:var(--paper)}
@@ -261,8 +327,16 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
 .results li button:hover{background:var(--tomato-soft)}
 .results li .muted{display:block;font-size:12.5px}
 .results .msg{font-size:12.5px;color:var(--ink-2);padding:2px 4px}
+.more{background:var(--card);border-radius:18px;box-shadow:var(--shadow-1)}
+.more summary{list-style:none;cursor:pointer;padding:14px 16px;font-weight:700;display:flex;align-items:center;gap:8px}
+.more summary::-webkit-details-marker{display:none}
+.more summary::after{content:"＋";margin-left:auto;color:var(--ink-2);font-weight:400;transition:transform .2s}
+.more[open] summary::after{transform:rotate(45deg)}
+.more summary small{font-weight:400;color:var(--ink-2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more-body{padding:0 16px 16px;display:flex;flex-direction:column;gap:14px}
+.more-body .field input,.more-body .field textarea{background:var(--paper)}
 
-/* ---------- 照片 ---------- */
+/* 照片 */
 .ph-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}
 .ph{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--sunken)}
 .ph img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
@@ -272,7 +346,6 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
 .ph-add{aspect-ratio:1;border-radius:14px;border:2px dashed var(--line);background:var(--card);color:var(--ink-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:700;transition:transform .15s}
 .ph-add:active{transform:scale(.94)}
 .ph-add b{font-size:24px;line-height:1}
-.lab small{font-weight:400;margin-left:4px}
 .gallery{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 4px;scrollbar-width:none}
 .gallery::-webkit-scrollbar{display:none}
 .gallery button{position:relative;flex:0 0 86%;aspect-ratio:4/3;border:0;padding:0;border-radius:22px;overflow:hidden;scroll-snap-align:center;background:var(--sunken);box-shadow:var(--shadow-1);cursor:zoom-in}
@@ -281,8 +354,6 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
 .gallery .n{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px}
 .add-photo{border:2px dashed var(--line);background:none;border-radius:20px;padding:16px;color:var(--ink-2);font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .15s}
 .add-photo:active{transform:scale(.97)}
-.av{overflow:hidden}
-.av img{width:100%;height:100%;object-fit:cover;display:block}
 
 #lightbox{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border-radius:0;background:#000;color:#fff;padding:0;animation:none}
 #lightbox::backdrop{background:#000}
@@ -292,9 +363,26 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
 .lb-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:2}
 .lb-prev{left:max(12px,env(safe-area-inset-left,0px))} .lb-next{right:max(12px,env(safe-area-inset-right,0px))}
 
-.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(16px);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;
-  opacity:0;transition:.25s;z-index:3000;pointer-events:none;max-width:calc(100vw - 32px);box-shadow:var(--shadow-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 歡迎 */
+.wel{padding:26px 22px calc(22px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px;overflow-y:auto;max-height:calc(100dvh - 40px)}
+.wel-logo{width:64px;height:64px;border-radius:18px;box-shadow:var(--shadow-1)}
+.wel h2{font:400 25px/1.25 var(--font-display);margin:0}
+.wel>p{margin:-8px 0 0;color:var(--ink-2)}
+.wel-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.wel-list li{display:flex;gap:12px;align-items:flex-start;background:var(--card);border-radius:16px;padding:11px 13px;box-shadow:var(--shadow-1)}
+.wel-list li>span{font-size:24px;line-height:1.2}
+.wel-list b{display:block;font-size:14.5px}
+.wel-list small{display:block;color:var(--ink-2);font-size:12.5px;margin-top:1px}
+.install-tip{background:var(--mustard-soft);border-radius:16px;padding:12px 14px;font-size:13.5px;line-height:1.6}
+.install-tip b{color:var(--mustard-ink)}
+
+/* 通知 */
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(16px);background:var(--ink);color:var(--paper);padding:10px 12px 10px 18px;border-radius:999px;font-size:14px;font-weight:600;
+  opacity:0;transition:.25s;z-index:3000;pointer-events:none;max-width:calc(100vw - 32px);box-shadow:var(--shadow-2);display:flex;align-items:center;gap:12px}
+.toast span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:6px}
+.toast button{flex:none;border:0;background:color-mix(in srgb,var(--paper) 18%,transparent);color:var(--paper);font-weight:700;border-radius:999px;padding:5px 12px}
 .toast.show{opacity:1;transform:translateX(-50%)}
+.toast.show.act{pointer-events:auto}
 
 /* ---------- 手機 ---------- */
 @media (max-width:760px){
@@ -304,14 +392,15 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
     transition:height .3s cubic-bezier(.2,.9,.3,1);padding-bottom:env(safe-area-inset-bottom,0px)}
   .sheet[data-snap=peek]{height:var(--sheet-peek)}
   .sheet[data-snap=full]{height:calc(100dvh - 56px - env(safe-area-inset-top,0px))}
-  .sheet[data-snap=peek] .tools,.sheet[data-snap=peek] .chips,.sheet[data-snap=peek] .list,.sheet[data-snap=peek] .detail{display:none}
+  .sheet[data-snap=peek] .tools-wrap,.sheet[data-snap=peek] .list,.sheet[data-snap=peek] .detail{display:none}
   .grab{display:block;border:0;background:none;padding:10px 0 2px;width:100%;flex:none;touch-action:none}
   .grab::before{content:"";display:block;width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
-  .sheet-head{padding-top:6px;gap:12px;touch-action:pan-x}
+  .sheet-head{padding-top:6px;gap:12px}
+  #sheetHead{touch-action:none}
   .brand p{display:none}
-  .sheet.detail-open .stats{display:none}
   .brand h1{font-size:19px}
-  .logo{width:36px;height:36px}
+  .logo{width:34px;height:34px}
+  .sheet.detail-open .stats{display:none}
   .leaflet-control-zoom{display:none}
   .map-btns{bottom:calc(56dvh + 12px)}
   body[data-snap=peek] .map-btns{bottom:calc(var(--sheet-peek) + 12px)}
@@ -321,8 +410,10 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
   .pickbar{bottom:calc(20px + env(safe-area-inset-bottom,0px))}
   .toast{top:calc(14px + env(safe-area-inset-top,0px));bottom:auto;transform:translateX(-50%) translateY(-16px)}
   dialog{width:100vw;max-width:100vw;max-height:94dvh;margin:auto 0 0;border-radius:26px 26px 0 0}
-  .dlg{max-height:94dvh}
+  dialog.small{width:100vw}
+  .dlg,.wel{max-height:94dvh}
   .emoji-grid{grid-template-columns:repeat(6,1fr)}
+  .two{grid-template-columns:1fr}
 }
 </style>
 </head>
@@ -333,18 +424,23 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
   <div class="sheet-head" id="sheetHead">
     <div class="brand-row">
       <img class="logo" src="icon-192.png" alt="">
-      <div class="brand"><h1>我的美食地圖</h1><p id="tagline">記下想吃的，也記下好吃的</p></div>
+      <div class="brand"><h1>我的美食地圖</h1><p>記下想吃的，也記下好吃的</p></div>
+      <button class="ibtn" id="recapBtn" title="我的美食回顧" aria-label="我的美食回顧">📊</button>
       <div class="menu-wrap">
         <button class="ibtn" id="menuBtn" title="更多" aria-label="更多">⋯</button>
         <div class="menu" id="menu" hidden>
           <button data-m="fit">🗺️ 顯示全部店家</button>
+          <button data-m="install" id="mInstall" hidden>📲 安裝到主畫面</button>
+          <button data-m="theme" id="mTheme">🌓 外觀：跟系統</button>
+          <button data-m="welcome">💡 使用說明</button>
+          <hr>
           <button data-m="export">💾 匯出備份（含照片）</button>
           <button data-m="export-lite">🗜️ 匯出備份（不含照片）</button>
           <button data-m="import">📂 匯入備份</button>
           <div class="hint" id="backupHint"></div>
         </div>
       </div>
-      <button class="add" id="addBtn"><span>＋</span>新增</button>
+      <button class="add" id="addBtn" title="新增店家（快捷鍵 N）"><span>＋</span>新增</button>
     </div>
     <div class="stats" id="stats">
       <button class="stat all on" data-s="all"><b id="nAll">0</b><span>全部</span></button>
@@ -353,15 +449,16 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
     </div>
   </div>
 
-  <div class="view-list" id="viewList" style="display:contents">
+  <div id="viewList" style="display:contents">
     <div class="sheet-head tools-wrap" style="padding-top:0;gap:10px">
       <div class="tools">
         <label class="searchbox">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input class="search" id="q" type="search" placeholder="搜尋店名、標籤、必點…" aria-label="搜尋">
+          <input class="search" id="q" type="search" placeholder="搜尋店名、標籤、必點…（快捷鍵 /）" aria-label="搜尋">
         </label>
         <select class="sort" id="sort" aria-label="排序">
           <option value="new">最新</option>
+          <option value="visited">最近去過</option>
           <option value="rating">評分高</option>
           <option value="dist">離我近</option>
           <option value="name">店名</option>
@@ -373,6 +470,7 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
   </div>
 
   <div class="detail" id="viewDetail" hidden></div>
+  <div class="detail" id="viewRecap" hidden></div>
 </aside>
 
 <main class="map-wrap">
@@ -390,6 +488,7 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
   </div>
 </main>
 
+<!-- 新增／編輯 -->
 <dialog id="dlg">
   <form class="dlg" id="form" method="dialog" autocomplete="off">
     <div class="dlg-head"><h2 id="fTitle">新增店家</h2><button type="button" class="ibtn" id="fClose" aria-label="關閉">✕</button></div>
@@ -409,12 +508,7 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
 
       <div class="been-box" id="fBeenBox">
         <div class="field"><span class="lab">好不好吃？</span><div class="starpick" id="fStars"></div></div>
-        <div class="field"><label for="fDate">哪天去吃的</label><input id="fDate" type="date"></div>
-      </div>
-
-      <div class="field"><span class="lab">照片<small class="muted" id="fPhCount"></small></span>
-        <div class="ph-grid" id="fPhotos"></div>
-        <input type="file" id="fPhotoInput" accept="image/*" multiple hidden>
+        <div class="field"><label for="fDate">最近一次去吃的日期</label><input id="fDate" type="date"></div>
       </div>
 
       <div class="field"><span class="lab">在哪裡</span>
@@ -432,18 +526,29 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
         </div>
       </div>
 
-      <div class="field"><label for="fAddr">地址</label><input id="fAddr" maxlength="200" placeholder="選填，選好位置會自動帶入"></div>
-
-      <div class="field"><label for="fTags">標籤</label><input id="fTags" placeholder="例如：拉麵, 宵夜（用逗號或空白分開）">
-        <div class="chips" id="fTagSug" style="margin:0;padding:0"></div>
+      <div class="field"><span class="lab">照片<small class="muted" id="fPhCount"></small></span>
+        <div class="ph-grid" id="fPhotos"></div>
+        <input type="file" id="fPhotoInput" accept="image/*" multiple hidden>
       </div>
 
-      <div class="field"><span class="lab">價位</span>
-        <div class="seg" id="fPrice"><button type="button" data-v="">不填</button><button type="button" data-v="$">$</button><button type="button" data-v="$$">$$</button><button type="button" data-v="$$$">$$$</button><button type="button" data-v="$$$$">$$$$</button></div>
-      </div>
-
-      <div class="field"><label for="fDishes">必點／想點</label><input id="fDishes" maxlength="200" placeholder="例如：招牌豚骨、溏心蛋"></div>
-      <div class="field"><label for="fNote">筆記</label><textarea id="fNote" maxlength="2000" placeholder="心得、排隊狀況、營業時間、跟誰去…"></textarea></div>
+      <details class="more" id="fMore">
+        <summary>更多細節 <small>地址、標籤、價位、必點、筆記、電話</small></summary>
+        <div class="more-body">
+          <div class="field"><label for="fAddr">地址</label><input id="fAddr" maxlength="200" placeholder="選好位置會自動帶入"></div>
+          <div class="field"><label for="fTags">標籤</label><input id="fTags" placeholder="例如：拉麵, 宵夜（用逗號或空白分開）">
+            <div class="chips" id="fTagSug" style="margin:0;padding:0"></div>
+          </div>
+          <div class="field"><span class="lab">價位（每人）</span>
+            <div class="seg" id="fPrice"><button type="button" data-v="">不填</button><button type="button" data-v="$">$</button><button type="button" data-v="$$">$$</button><button type="button" data-v="$$$">$$$</button><button type="button" data-v="$$$$">$$$$</button></div>
+          </div>
+          <div class="field"><label for="fDishes">必點／想點</label><input id="fDishes" maxlength="200" placeholder="例如：招牌豚骨、溏心蛋"></div>
+          <div class="field"><label for="fNote">筆記</label><textarea id="fNote" maxlength="2000" placeholder="心得、排隊狀況、營業時間、跟誰去…"></textarea></div>
+          <div class="two">
+            <div class="field"><label for="fPhone">電話</label><input id="fPhone" type="tel" maxlength="30" placeholder="02-1234-5678"></div>
+            <div class="field"><label for="fLink">網站／IG</label><input id="fLink" type="url" maxlength="300" placeholder="instagram.com/…"></div>
+          </div>
+        </div>
+      </details>
     </div>
     <div class="dlg-foot">
       <button type="button" class="btn danger" id="fDel">刪除</button>
@@ -454,6 +559,37 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
   </form>
 </dialog>
 
+<!-- 再訪 -->
+<dialog id="visitDlg" class="small">
+  <form class="dlg" id="visitForm" method="dialog" autocomplete="off">
+    <div class="dlg-head"><h2 id="vTitle">又去吃了！</h2><button type="button" class="ibtn" data-close aria-label="關閉">✕</button></div>
+    <div class="dlg-body">
+      <div class="field"><label for="vDate">哪一天</label><input id="vDate" type="date"></div>
+      <div class="field"><span class="lab">這次覺得如何？<small class="muted">（會更新總評分）</small></span><div class="starpick" id="vStars"></div></div>
+      <div class="field"><label for="vNote">一句話紀錄</label><input id="vNote" maxlength="200" placeholder="例如：這次點辣味，更好吃"></div>
+    </div>
+    <div class="dlg-foot"><span class="sp"></span><button type="button" class="btn" data-close>取消</button><button type="submit" class="btn primary">記下來</button></div>
+  </form>
+</dialog>
+
+<!-- 歡迎 -->
+<dialog id="welcome" class="small" aria-label="歡迎">
+  <div class="wel">
+    <img class="wel-logo" src="icon-192.png" alt="">
+    <h2>你的私人美食手帳</h2>
+    <p>想吃的、吃過的，都記在同一張地圖上。</p>
+    <ul class="wel-list">
+      <li><span>🔖</span><div><b>存下想吃的店</b><small>搜尋地址、貼 Google 地圖網址，或在地圖上長按</small></div></li>
+      <li><span>😋</span><div><b>吃過就打分數、放照片</b><small>必點菜色、心得、每次回訪都記得住</small></div></li>
+      <li><span>🎲</span><div><b>不知道吃什麼？骰一下</b><small>從想吃清單幫你挑，附近的優先</small></div></li>
+      <li><span>🔒</span><div><b>只有你看得到</b><small>資料和照片只存在這台裝置，記得偶爾從「⋯」備份</small></div></li>
+    </ul>
+    <div class="install-tip" id="installTip" hidden></div>
+    <button class="btn primary big" id="welStart">開始使用</button>
+  </div>
+</dialog>
+
+<!-- 看大圖 -->
 <dialog id="lightbox" aria-label="看照片">
   <img class="lb-img" id="lbImg" alt="">
   <div class="lb-top"><span id="lbCount"></span><button class="lb-btn" id="lbClose" aria-label="關閉">✕</button></div>
@@ -463,7 +599,7 @@ dialog::backdrop{background:rgba(30,18,10,.45);backdrop-filter:blur(2px)}
 
 <input type="file" id="importFile" accept=".json,application/json" hidden>
 <input type="file" id="quickPhoto" accept="image/*" multiple hidden>
-<div class="toast" id="toast" role="status"></div>
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="toastAct" hidden></button></div>
 
 <script>
 'use strict';
@@ -475,12 +611,16 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7
 const starsHtml = r => `<span class="stars">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span>`;
 const RATING_TEXT = ['', '踩雷了', '普普', '還不錯', '好吃！', '超讚必再訪'];
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const buzz = (ms = 12) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const fmtDay = d => { const [y, m, dd] = d.split('-').map(Number); return `${y}/${m}/${dd}`; };
+const daysSince = t => Math.max(0, Math.floor((Date.now() - t) / 864e5));
 
 const EMOJIS = ['🍜','🍣','🍱','🍛','🍲','🥟','🍚','🍝','🍕','🍔','🌮','🥩','🍗','🍤','🦐','🍢','🥗','🥪','🥐','🍳','🍰','🧁','🍩','🍧','🍦','☕','🧋','🍺','🍷','🥘','🍙','🍽️'];
 const EMOJI_RULES = [
   [/拉麵|牛肉麵|烏龍|麵線|麵|ramen|udon|noodle/i,'🍜'], [/壽司|生魚|丼|日料|日式|sushi/i,'🍣'], [/便當|定食/,'🍱'],
   [/咖哩|curry/i,'🍛'], [/火鍋|鍋|麻辣|涮/,'🍲'], [/餃|包子|小籠|鍋貼|點心|港式|飲茶/,'🥟'], [/飯糰/,'🍙'],
-  [/飯|滷肉|丼/,'🍚'], [/義大利|pasta/i,'🍝'], [/披薩|pizza/i,'🍕'], [/漢堡|burger/i,'🍔'], [/墨西哥|taco/i,'🌮'],
+  [/飯|滷肉/,'🍚'], [/義大利|pasta/i,'🍝'], [/披薩|pizza/i,'🍕'], [/漢堡|burger/i,'🍔'], [/墨西哥|taco/i,'🌮'],
   [/燒肉|牛排|烤肉|bbq|韓式|steak/i,'🥩'], [/炸雞|雞排|雞/,'🍗'], [/天婦羅|炸蝦/,'🍤'], [/海鮮|蝦|蟹/,'🦐'],
   [/串燒|燒鳥|關東煮|居酒屋/,'🍢'], [/沙拉|素食|蔬食|salad|vegan/i,'🥗'], [/早午餐|brunch|蛋|早餐/i,'🍳'],
   [/三明治|吐司|sandwich/i,'🥪'], [/麵包|烘焙|可頌|bakery/i,'🥐'], [/蛋糕|甜點|dessert|cake/i,'🍰'],
@@ -488,11 +628,24 @@ const EMOJI_RULES = [
   [/手搖|珍奶|奶茶|飲料|茶|tea/i,'🧋'], [/啤酒|酒吧|bar|beer/i,'🍺'], [/紅酒|wine|bistro/i,'🍷'], [/小吃|夜市/,'🥘']
 ];
 function guessEmoji(name, tags){
-  // 第一個標籤最優先，再看其他標籤，最後看店名
   for (const s of [...(tags || []), name || '']) for (const [re, e] of EMOJI_RULES) if (re.test(s)) return e;
   return '🍽️';
 }
 const emojiOf = p => p.emoji || guessEmoji(p.name, p.tags);
+
+/* ---------- 外觀主題 ---------- */
+const THEME_NAMES = { system:'跟系統', light:'淺色', dark:'深色' };
+function lsGet(k){ try { return localStorage.getItem(k); } catch { return null; } }
+function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch { return false; } }
+function applyTheme(){
+  const t = THEME_NAMES[lsGet('foodmap.theme')] ? lsGet('foodmap.theme') : 'system';
+  if (t === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  metas[0].content = t === 'dark' ? '#191513' : '#fffaf3';
+  metas[1].content = t === 'light' ? '#fffaf3' : '#191513';
+  $('#mTheme').textContent = '🌓 外觀：' + THEME_NAMES[t];
+}
+applyTheme();
 
 /* ---------- 照片（存在 IndexedDB，比 localStorage 大很多） ---------- */
 const MAX_PHOTOS = 12;
@@ -516,7 +669,8 @@ const PhotoDB = (() => {
   return {
     put: (id, rec) => run('readwrite', st => st.put(rec, id)),
     get: id => run('readonly', st => st.get(id)),
-    del: id => run('readwrite', st => st.delete(id))
+    del: id => run('readwrite', st => st.delete(id)),
+    keys: () => run('readonly', st => st.getAllKeys())
   };
 })();
 const urlCache = new Map();
@@ -562,17 +716,48 @@ async function addPhoto(file){
 const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
 const dataURLToBlob = async u => (await fetch(u)).blob();
 
-function lsGet(k){ try { return localStorage.getItem(k); } catch { return null; } }
-function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch { return false; } }
-
+/* ---------- 資料 ---------- */
+function normalize(r){
+  const status = r.status === 'been' ? 'been' : 'want';
+  let visits = Array.isArray(r.visits)
+    ? r.visits.filter(v => v && DATE_RE.test(v.d)).map(v => ({ d:v.d, note:String(v.note || '').slice(0, 200) }))
+    : [];
+  if (!visits.length && DATE_RE.test(r.visitedAt || '')) visits = [{ d:r.visitedAt, note:'' }];
+  if (status === 'want') visits = [];
+  visits.sort((a, b) => b.d.localeCompare(a.d)); visits = visits.slice(0, 200);
+  let link = String(r.link || '').trim();
+  if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link;
+  try { if (link && !/^https?:$/.test(new URL(link).protocol)) link = ''; } catch { link = ''; }
+  return {
+    id: String(r.id || uid()), name: String(r.name).slice(0, 80), status,
+    rating: Math.max(0, Math.min(5, parseInt(r.rating) || 0)),
+    tags: Array.isArray(r.tags) ? r.tags.map(String).filter(Boolean).slice(0, 12) : [],
+    price: ['$','$$','$$$','$$$$'].includes(r.price) ? r.price : '',
+    emoji: EMOJIS.includes(r.emoji) ? r.emoji : '',
+    photos: Array.isArray(r.photos) ? r.photos.filter(x => typeof x === 'string' && /^ph_[\w]+$/.test(x)).slice(0, MAX_PHOTOS) : [],
+    dishes: String(r.dishes || ''), note: String(r.note || ''), address: String(r.address || ''),
+    phone: String(r.phone || '').replace(/[^\d+\-() #]/g, '').slice(0, 30), link,
+    visits, visitedAt: visits[0] ? visits[0].d : '',
+    lat: +r.lat, lng: +r.lng, createdAt: +r.createdAt || Date.now(), updatedAt: +r.updatedAt || Date.now()
+  };
+}
 let places = [];
-try { places = (JSON.parse(lsGet(KEY)) || []).map(normalize); } catch { places = []; }
+try { places = (JSON.parse(lsGet(KEY)) || []).filter(r => r && r.name && isFinite(r.lat) && isFinite(r.lng)).map(normalize); } catch { places = []; }
 function save(){ if (!lsSet(KEY, JSON.stringify(places))) toast('⚠️ 儲存失敗，請先匯出備份'); }
+const findPlace = id => places.find(x => x.id === id);
 
-const state = { status:'all', tag:null, q:'', sort:'new', me:null, sel:null, dropId:null };
+const state = { status:'all', tag:null, q:'', sort:'new', me:null, sel:null, dropId:null, inView:false };
+let view = 'list';
 
 let toastTimer;
-function toast(msg, ms = 2600){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
+function toast(msg, ms = 2600, action = null){
+  const t = $('#toast'), b = $('#toastAct');
+  $('#toastMsg').textContent = msg;
+  b.hidden = !action; t.classList.toggle('act', !!action);
+  if (action){ b.textContent = action.label; b.onclick = () => { t.classList.remove('show'); action.fn(); }; }
+  t.classList.add('show'); clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
 
 /* ---------- 地圖 ---------- */
 const map = L.map('map', { zoomControl:false }).setView([25.0422, 121.5354], 14);
@@ -586,32 +771,44 @@ const baseLayers = {
 (baseLayers[lsGet('foodmap.base')] || baseLayers['臺灣電子地圖']).addTo(map);
 L.control.layers(baseLayers, null, { position:'topright' }).addTo(map);
 map.on('baselayerchange', e => lsSet('foodmap.base', e.name));
-const markerLayer = L.layerGroup().addTo(map);
+
+const markerLayer = (L.markerClusterGroup ? L.markerClusterGroup({
+  maxClusterRadius:46, disableClusteringAtZoom:17, showCoverageOnHover:false, spiderfyOnMaxZoom:true,
+  iconCreateFunction: c => {
+    const kids = c.getAllChildMarkers();
+    const emo = [...new Set(kids.map(k => k.options.emo))].slice(0, 3).join('');
+    return L.divIcon({ className:'', html:`<div class="cl"><b>${kids.length}</b><span>${emo}</span></div>`, iconSize:[52,52], iconAnchor:[26,26] });
+  }
+}) : L.layerGroup()).addTo(map);
 const markers = new Map();
-let meMarker = null;
+let meMarker = null, shownSel = null;
 
 function pinIcon(p){
   const cls = ['mk', p.status, state.sel === p.id ? 'sel' : '', state.dropId === p.id ? 'drop' : ''].join(' ');
   const badge = p.status === 'been' && p.rating ? `<b class="r">★${p.rating}</b>` : '';
-  return L.divIcon({ className:'', html:`<div class="${cls}">${emojiOf(p)}${badge}</div>`, iconSize:[40,40], iconAnchor:[20,46] });
+  return L.divIcon({ className:'', html:`<div class="${cls}">${emojiOf(p)}${badge}<span class="lbl">${esc(p.name)}</span></div>`, iconSize:[40,40], iconAnchor:[20,46] });
 }
-
 function renderMarkers(arr){
   markerLayer.clearLayers(); markers.clear();
-  for (const p of arr){
-    const m = L.marker([p.lat, p.lng], { icon:pinIcon(p), title:p.name, zIndexOffset: state.sel === p.id ? 1000 : (p.status === 'been' ? 100 : 0) });
+  const list = arr.map(p => {
+    const m = L.marker([p.lat, p.lng], { icon:pinIcon(p), title:p.name, emo:emojiOf(p), zIndexOffset: state.sel === p.id ? 1000 : (p.status === 'been' ? 100 : 0) });
     m.on('click', () => openDetail(p.id));
-    m.addTo(markerLayer); markers.set(p.id, m);
-  }
-  state.dropId = null;
+    markers.set(p.id, m); return m;
+  });
+  if (markerLayer.addLayers) markerLayer.addLayers(list); else list.forEach(m => markerLayer.addLayer(m));
+  state.dropId = null; shownSel = state.sel;
 }
 function highlight(id){
-  markers.forEach((m, mid) => {
-    const el = m.getElement()?.querySelector('.mk');
-    if (el) el.classList.toggle('sel', mid === id);
-    m.setZIndexOffset(mid === id ? 1000 : 0);
-  });
+  for (const x of new Set([shownSel, id])){
+    if (!x || !markers.has(x)) continue;
+    const p = findPlace(x); if (!p) continue;
+    markers.get(x).setIcon(pinIcon(p));
+    markers.get(x).setZIndexOffset(x === id ? 1000 : 0);
+  }
+  shownSel = id;
 }
+const updateLabels = () => map.getContainer().classList.toggle('show-labels', map.getZoom() >= 16);
+map.on('zoomend', updateLabels); updateLabels();
 
 /* ---------- 清單 ---------- */
 function distKm(a, b){
@@ -622,39 +819,50 @@ function distKm(a, b){
 }
 const fmtDist = km => km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(km < 10 ? 1 : 0) + ' km';
 
-function filtered(){
+function filtered(useView = true){
   const q = state.q.trim().toLowerCase();
+  const bounds = useView && state.inView ? map.getBounds() : null;
   const arr = places.filter(p =>
     (state.status === 'all' || p.status === state.status) &&
-    (!state.tag || (p.tags || []).includes(state.tag)) &&
-    (!q || [p.name, p.address, p.note, p.dishes, (p.tags || []).join(' ')].join(' ').toLowerCase().includes(q)));
+    (!state.tag || p.tags.includes(state.tag)) &&
+    (!bounds || bounds.contains([p.lat, p.lng])) &&
+    (!q || [p.name, p.address, p.note, p.dishes, p.tags.join(' '), p.visits.map(v => v.note).join(' ')].join(' ').toLowerCase().includes(q)));
   const ref = state.me || map.getCenter();
-  if (state.sort === 'new') arr.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  if (state.sort === 'rating') arr.sort((a, b) => (b.status === 'been' ? b.rating || 0 : -1) - (a.status === 'been' ? a.rating || 0 : -1));
+  if (state.sort === 'new') arr.sort((a, b) => b.updatedAt - a.updatedAt);
+  if (state.sort === 'visited') arr.sort((a, b) => (b.visitedAt || '').localeCompare(a.visitedAt || '') || b.updatedAt - a.updatedAt);
+  if (state.sort === 'rating') arr.sort((a, b) => (b.status === 'been' ? b.rating : -1) - (a.status === 'been' ? a.rating : -1) || b.visits.length - a.visits.length);
   if (state.sort === 'name') arr.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
   if (state.sort === 'dist') arr.sort((a, b) => distKm(ref, a) - distKm(ref, b));
   return arr;
 }
+
+function avatar(p){ return `<div class="av ${p.status}">${p.photos[0] ? `<img data-photo="${p.photos[0]}" alt="">` : emojiOf(p)}</div>`; }
 
 function renderList(arr){
   const el = $('#list');
   if (!places.length){
     el.innerHTML = `<div class="empty"><div class="bowl">🍜</div><h3>你的美食手帳還是空的</h3>
       <p>把想吃的店先存起來，吃過再回來打分數。也可以在地圖上<b>長按</b>（電腦按右鍵）直接加入。</p>
-      <button class="add" data-empty-add><span>＋</span>加入第一家</button></div>`;
+      <button class="add" data-empty="add"><span>＋</span>加入第一家</button></div>`;
     return;
   }
-  if (!arr.length){ el.innerHTML = `<div class="empty"><div class="bowl">🔍</div><h3>沒有符合的店家</h3><p>換個關鍵字或標籤試試看。</p></div>`; return; }
+  if (!arr.length){
+    el.innerHTML = `<div class="empty"><div class="bowl">🔍</div><h3>沒有符合的店家</h3><p>${state.inView ? '地圖範圍內沒有店家，移動地圖或關掉「只看地圖範圍」。' : '換個關鍵字或標籤試試看。'}</p>
+      <button class="btn" data-empty="reset">清除所有篩選</button></div>`;
+    return;
+  }
   const ref = state.me;
-  el.innerHTML = arr.map(p => `
+  const filteredOn = state.status !== 'all' || state.tag || state.q.trim() || state.inView;
+  el.innerHTML = (filteredOn ? `<div class="result-line">找到 ${arr.length} 家</div>` : '') + arr.map(p => `
     <button class="card" data-id="${p.id}">
-      <div class="av ${p.status}">${p.photos[0] ? `<img data-photo="${p.photos[0]}" alt="">` : emojiOf(p)}</div>
+      ${avatar(p)}
       <div class="c-main">
         <div class="c-name">${esc(p.name)}</div>
         <div class="c-meta">
           ${p.status === 'been' ? (p.rating ? starsHtml(p.rating) : '<span class="pill been">吃過</span>') : '<span class="pill want">想吃</span>'}
+          ${p.visits.length > 1 ? `<span>🔁${p.visits.length}</span>` : ''}
           ${p.price ? `<span>${esc(p.price)}</span>` : ''}
-          ${(p.tags || []).slice(0, 3).map(t => `<span class="tag">${esc(t)}</span>`).join('')}
+          ${p.tags.slice(0, 3).map(t => `<span class="tag">${esc(t)}</span>`).join('')}
         </div>
       </div>
       <div class="c-side">
@@ -667,14 +875,14 @@ function renderList(arr){
 
 function allTags(){
   const c = new Map();
-  places.forEach(p => (p.tags || []).forEach(t => c.set(t, (c.get(t) || 0) + 1)));
-  return [...c.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
+  places.forEach(p => p.tags.forEach(t => c.set(t, (c.get(t) || 0) + 1)));
+  return [...c.entries()].sort((a, b) => b[1] - a[1]);
 }
 function renderTags(){
   const tags = allTags();
-  if (state.tag && !tags.includes(state.tag)) state.tag = null;
-  $('#tagChips').hidden = !tags.length;
-  $('#tagChips').innerHTML = tags.map(t => `<button class="chip ${state.tag === t ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('');
+  if (state.tag && !tags.some(t => t[0] === state.tag)) state.tag = null;
+  $('#tagChips').innerHTML = `<button class="chip view-chip ${state.inView ? 'on' : ''}" data-view>📍 只看地圖範圍</button>`
+    + tags.map(([t, n]) => `<button class="chip ${state.tag === t ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}<small>${n}</small></button>`).join('');
 }
 function renderStats(){
   const want = places.filter(p => p.status === 'want').length;
@@ -688,24 +896,40 @@ function renderStats(){
 
 function render(){
   renderStats(); renderTags();
-  const arr = filtered();
-  renderList(arr); renderMarkers(arr);
-  if (state.sel){ const p = places.find(x => x.id === state.sel); p ? renderDetail(p) : closeDetail(); }
+  renderList(filtered()); renderMarkers(filtered(false));
+  if (view === 'detail'){ const p = findPlace(state.sel); p ? renderDetail(p) : showView('list'); }
+  if (view === 'recap') renderRecap();
 }
 
 $('#list').addEventListener('click', e => {
-  if (e.target.closest('[data-empty-add]')) return openForm(null);
-  const b = e.target.closest('.card'); if (b) openDetail(b.dataset.id, true);
+  const em = e.target.closest('[data-empty]');
+  if (em){ if (em.dataset.empty === 'add') openForm(null); else resetFilters(); return; }
+  const b = e.target.closest('.card'); if (b) openDetail(b.dataset.id);
 });
+let hoverId = null;
+$('#list').addEventListener('mouseover', e => {
+  const id = e.target.closest('.card')?.dataset.id || null;
+  if (id === hoverId) return;
+  if (hoverId) markers.get(hoverId)?.getElement()?.querySelector('.mk')?.classList.remove('hover');
+  hoverId = id;
+  if (id) markers.get(id)?.getElement()?.querySelector('.mk')?.classList.add('hover');
+});
+$('#list').addEventListener('mouseleave', () => { if (hoverId) markers.get(hoverId)?.getElement()?.querySelector('.mk')?.classList.remove('hover'); hoverId = null; });
+function resetFilters(){
+  state.status = 'all'; state.tag = null; state.q = ''; state.inView = false; $('#q').value = '';
+  render();
+}
 $('#stats').addEventListener('click', e => {
   const b = e.target.closest('.stat'); if (!b) return;
   state.status = state.status === b.dataset.s ? 'all' : b.dataset.s;
-  closeDetail(); render();
+  showView('list'); render();
   if (isMobile() && sheetSnap() === 'peek') setSnap('half');
 });
 $('#tagChips').addEventListener('click', e => {
   const b = e.target.closest('.chip'); if (!b) return;
-  state.tag = state.tag === b.dataset.t ? null : b.dataset.t; render();
+  if (b.hasAttribute('data-view')) state.inView = !state.inView;
+  else state.tag = state.tag === b.dataset.t ? null : b.dataset.t;
+  render();
 });
 $('#q').addEventListener('input', e => { state.q = e.target.value; render(); });
 $('#q').addEventListener('focus', () => { if (isMobile()) setSnap('full'); });
@@ -714,6 +938,22 @@ $('#sort').addEventListener('change', e => {
   if (state.sort === 'dist' && !state.me) locate(false).catch(() => {});
   render();
 });
+let moveTimer;
+map.on('moveend', () => {
+  clearTimeout(moveTimer);
+  moveTimer = setTimeout(() => { if (state.inView && view === 'list') renderList(filtered()); }, 150);
+});
+
+/* ---------- 切換畫面 ---------- */
+function showView(v){
+  view = v;
+  $('#viewList').style.display = v === 'list' ? 'contents' : 'none';
+  $('#viewDetail').hidden = v !== 'detail';
+  $('#viewRecap').hidden = v !== 'recap';
+  $('#sheet').classList.toggle('detail-open', v !== 'list');
+  $('#recapBtn').classList.toggle('on', v === 'recap');
+  if (v !== 'detail' && state.sel){ state.sel = null; highlight(null); }
+}
 
 /* ---------- 店家詳細 ---------- */
 function fmtDate(t){ return new Date(t).toLocaleDateString('zh-TW', { year:'numeric', month:'numeric', day:'numeric' }); }
@@ -725,10 +965,17 @@ function renderDetail(p){
   const stamp = been
     ? `<div class="stamp">吃過<small>${p.visitedAt ? esc(p.visitedAt.slice(5).replace('-', '/')) : '✓'}</small></div>`
     : `<div class="stamp want">想吃<small>還沒去</small></div>`;
-  const dist = state.me ? ` · 距離 ${fmtDist(distKm(state.me, p))}` : '';
+  const sub = [];
+  if (been) sub.push(p.visits.length > 1 ? `🔁 吃過 ${p.visits.length} 次` : '😋 吃過 1 次');
+  else sub.push(`🔖 存了 ${daysSince(p.createdAt)} 天`);
+  if (p.price) sub.push(p.price);
+  if (state.me) sub.push(`📍 ${fmtDist(distKm(state.me, p))}`);
+  const telHref = p.phone ? 'tel:' + p.phone.replace(/[^\d+]/g, '') : '';
   $('#viewDetail').innerHTML = `
     <div class="d-bar">
       <button class="back" data-d="back">‹ 返回清單</button>
+      <span class="sp"></span>
+      <button class="btn" data-d="share" aria-label="分享">📤</button>
       <button class="btn" data-d="edit">✏️ 編輯</button>
     </div>
     ${p.photos.length ? `<div class="gallery">${p.photos.map((id, i) => `<button data-lb="${i}" aria-label="看大圖"><img data-photo="${id}" data-kind="full" alt="${esc(p.name)} 照片 ${i + 1}">${p.photos.length > 1 ? `<span class="n">${i + 1}/${p.photos.length}</span>` : ''}</button>`).join('')}</div>` : ''}
@@ -736,73 +983,125 @@ function renderDetail(p){
       ${stamp}
       <div class="d-emoji ${p.status}">${emojiOf(p)}</div>
       <h2 class="d-name">${esc(p.name)}</h2>
-      ${p.address || dist ? `<div class="d-addr">${esc(p.address)}${dist}</div>` : ''}
+      ${p.address ? `<div class="d-addr">${esc(p.address)}</div>` : ''}
+      <div class="d-sub">${sub.map(s => `<span>${esc(s)}</span>`).join('')}</div>
       ${been && p.rating ? `<div class="d-rating"><span class="big">${p.rating}.0</span><div>${starsHtml(p.rating)}<small>${RATING_TEXT[p.rating]}</small></div></div>` : ''}
     </div>
     <div class="d-actions">
-      ${been ? '' : `<button class="act yellow wide" data-d="been">😋 我吃過了，來打分數</button>`}
+      ${been ? `<button class="act yellow wide" data-d="visit">🔁 又去吃了，記一筆</button>` : `<button class="act yellow wide" data-d="been">😋 我吃過了，來打分數</button>`}
       <a class="act primary" href="${gmapsDir(p)}" target="_blank" rel="noopener">🧭 帶我去</a>
       <a class="act" href="${gmapsSearch(p)}" target="_blank" rel="noopener">🔎 看營業時間</a>
     </div>
+    ${p.phone || p.link ? `<div class="d-mini">
+      ${p.phone ? `<a href="${esc(telHref)}">📞 ${esc(p.phone)}</a>` : ''}
+      ${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">🔗 ${esc(p.link.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 28))}</a>` : ''}
+    </div>` : ''}
     ${p.photos.length ? '' : `<button class="add-photo" data-d="photo">📷 拍張照，記下這一餐</button>`}
     ${p.dishes ? `<div class="must"><b>必點</b>${esc(p.dishes)}</div>` : ''}
-    ${p.tags.length || p.price ? `<div class="d-sec">
-      ${p.tags.length ? `<div class="d-row"><span class="k">標籤</span><span class="v">${p.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</span></div>` : ''}
-      ${p.price ? `<div class="d-row"><span class="k">價位</span><span class="v">${esc(p.price)}</span></div>` : ''}
+    ${p.tags.length ? `<div class="d-sec"><div class="d-row"><span class="k">標籤</span><span class="v">${p.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</span></div></div>` : ''}
+    ${p.note ? `<div class="d-sec"><div class="sec-h">筆記</div><div class="note">${esc(p.note)}</div></div>` : ''}
+    ${been && p.visits.length ? `<div class="d-sec"><div class="sec-h"><span>造訪紀錄</span><span>共 ${p.visits.length} 次</span></div>
+      <ol class="visits">${p.visits.map((v, i) => `<li><span class="vd">${fmtDay(v.d)}</span><span class="vn">${esc(v.note) || (i === p.visits.length - 1 ? '第一次去' : '')}</span>${p.visits.length > 1 ? `<button class="vx" data-vdel="${i}" aria-label="刪除這次紀錄">✕</button>` : ''}</li>`).join('')}</ol>
     </div>` : ''}
-    ${p.note ? `<div class="d-sec"><span class="note-k">筆記</span><div class="note">${esc(p.note)}</div></div>` : ''}
     <div class="d-foot">${fmtDate(p.createdAt)} 加入${p.updatedAt !== p.createdAt ? ` · ${fmtDate(p.updatedAt)} 更新` : ''}</div>`;
   hydrate($('#viewDetail'));
 }
 
-function sheetHeightPx(){ return isMobile() ? $('#sheet').getBoundingClientRect().height : 0; }
 function flyToPlace(p, zoom){
-  const z = zoom || Math.max(map.getZoom(), 16);
+  const z = zoom || Math.max(map.getZoom(), 17);
   const off = isMobile() ? (innerHeight * 0.56) / 2 : 0;
   const pt = map.project([p.lat, p.lng], z).add([0, off]);
   map.flyTo(map.unproject(pt, z), z, { duration: reduceMotion ? 0 : .6 });
 }
-function openDetail(id, fly){
-  const p = places.find(x => x.id === id); if (!p) return;
+function openDetail(id, fly = true){
+  const p = findPlace(id); if (!p) return;
   state.sel = id;
   renderDetail(p);
-  $('#viewList').style.display = 'none';
-  $('#viewDetail').hidden = false;
+  showView('detail');
   $('#viewDetail').scrollTop = 0;
-  $('#sheet').classList.add('detail-open');
   if (isMobile() && sheetSnap() !== 'half') setSnap('half');
   highlight(id);
-  if (fly !== false) flyToPlace(p);
-}
-function closeDetail(){
-  state.sel = null;
-  $('#viewDetail').hidden = true;
-  $('#viewList').style.display = 'contents';
-  $('#sheet').classList.remove('detail-open');
-  highlight(null);
+  if (fly) flyToPlace(p);
 }
 $('#viewDetail').addEventListener('click', e => {
-  const p = places.find(x => x.id === state.sel);
+  const p = findPlace(state.sel);
   const lb = e.target.closest('[data-lb]');
   if (lb && p) return openLightbox(p.photos, +lb.dataset.lb);
-  const b = e.target.closest('[data-d]'); if (!b) return;
-  if (b.dataset.d === 'photo') return $('#quickPhoto').click();
-  if (b.dataset.d === 'back') closeDetail();
-  if (b.dataset.d === 'edit' && p) openForm(p);
-  if (b.dataset.d === 'been' && p) openForm(p, { status:'been', visitedAt: p.visitedAt || today() });
+  const vd = e.target.closest('[data-vdel]');
+  if (vd && p){
+    const [gone] = p.visits.splice(+vd.dataset.vdel, 1);
+    p.visitedAt = p.visits[0]?.d || ''; p.updatedAt = Date.now(); save(); render();
+    toast(`已刪除 ${fmtDay(gone.d)} 的紀錄`, 5000, { label:'復原', fn: () => { p.visits.push(gone); p.visits.sort((a, b) => b.d.localeCompare(a.d)); p.visitedAt = p.visits[0].d; save(); render(); } });
+    return;
+  }
+  const b = e.target.closest('[data-d]'); if (!b || (!p && b.dataset.d !== 'back')) return;
+  const act = b.dataset.d;
+  if (act === 'back') showView('list');
+  if (act === 'edit') openForm(p);
+  if (act === 'been') openForm(p, { status:'been', visitedAt: today() });
+  if (act === 'visit') openVisit(p);
+  if (act === 'photo') $('#quickPhoto').click();
+  if (act === 'share') sharePlace(p);
+});
+
+async function sharePlace(p){
+  const url = gmapsSearch(p);
+  const lines = [`📍 ${p.name}`];
+  if (p.status === 'been' && p.rating) lines.push(`我的評分：${'★'.repeat(p.rating)}（${RATING_TEXT[p.rating]}）`);
+  if (p.dishes) lines.push(`必點：${p.dishes}`);
+  if (p.address) lines.push(p.address);
+  const text = lines.join('\n');
+  if (navigator.share){
+    try { await navigator.share({ title:p.name, text, url }); return; }
+    catch (err){ if (err.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(text + '\n' + url); toast('📋 已複製，可以貼給朋友'); }
+  catch { toast('這個瀏覽器不能分享'); }
+}
+
+/* 再訪 */
+const V = { rating:0 };
+const starButtons = () => [1,2,3,4,5].map(n => `<button type="button" data-n="${n}" aria-label="${n} 星">★</button>`).join('') + '<span class="lv"></span>';
+function paintStars(el, n){
+  el.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.n <= n));
+  el.querySelector('.lv').textContent = RATING_TEXT[n] || '點星星打分數';
+}
+function popStars(el){
+  el.querySelectorAll('button.on').forEach((s, i) => { s.classList.remove('pop'); void s.offsetWidth; s.style.animationDelay = i * 40 + 'ms'; s.classList.add('pop'); });
+}
+$('#vStars').innerHTML = starButtons();
+$('#vStars').onclick = e => { const b = e.target.closest('button'); if (!b) return; const n = +b.dataset.n; V.rating = V.rating === n ? 0 : n; paintStars($('#vStars'), V.rating); popStars($('#vStars')); };
+function openVisit(p){
+  $('#vTitle').textContent = `又去吃「${p.name}」了！`;
+  $('#vDate').value = today(); $('#vNote').value = '';
+  V.rating = p.rating || 0; paintStars($('#vStars'), V.rating);
+  $('#visitDlg').showModal();
+}
+$('#visitDlg').addEventListener('click', e => { if (e.target.closest('[data-close]')) $('#visitDlg').close(); });
+$('#visitForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const p = findPlace(state.sel); if (!p) return $('#visitDlg').close();
+  const d = DATE_RE.test($('#vDate').value) ? $('#vDate').value : today();
+  p.visits.push({ d, note:$('#vNote').value.trim().slice(0, 200) });
+  p.visits.sort((a, b) => b.d.localeCompare(a.d));
+  p.visitedAt = p.visits[0].d;
+  if (V.rating) p.rating = V.rating;
+  p.updatedAt = Date.now(); save();
+  $('#visitDlg').close(); render(); buzz();
+  toast(`🔁 第 ${p.visits.length} 次吃「${p.name}」！`);
 });
 
 /* 詳細頁直接加照片 */
 $('#quickPhoto').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
-  const p = places.find(x => x.id === state.sel); if (!p || !files.length) return;
+  const p = findPlace(state.sel); if (!p || !files.length) return;
   const room = MAX_PHOTOS - p.photos.length;
   if (files.length > room) toast(`一家店最多 ${MAX_PHOTOS} 張，只加前 ${room} 張`);
-  toast('📷 照片處理中…', 10000);
+  toast('📷 照片處理中…', 15000);
   let ok = 0;
   for (const f of files.slice(0, room)){ try { p.photos.push(await addPhoto(f)); ok++; } catch {} }
   if (!ok){ toast('這張照片讀不到，換一張試試'); return; }
-  p.updatedAt = Date.now(); save(); render();
+  p.updatedAt = Date.now(); save(); render(); buzz();
   toast(`📷 已加上 ${ok} 張照片`);
 };
 
@@ -836,37 +1135,123 @@ $('#lightbox').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') lbS
   });
 })();
 
+/* ---------- 美食回顧 ---------- */
+function miniCard(p, side){
+  return `<button class="mini" data-open="${p.id}">${avatar(p)}<span class="mn">${esc(p.name)}</span><span class="ms">${side}</span></button>`;
+}
+function renderRecap(){
+  const el = $('#viewRecap');
+  const back = `<div class="d-bar"><button class="back" data-r="back">‹ 返回清單</button></div>`;
+  if (!places.length){
+    el.innerHTML = back + `<div class="empty"><div class="bowl">📊</div><h3>還沒有東西可以回顧</h3><p>先加幾家店，吃過打個分數，這裡就會出現你的美食足跡。</p></div>`;
+    return;
+  }
+  const been = places.filter(p => p.status === 'been'), want = places.filter(p => p.status === 'want');
+  const visits = been.flatMap(p => p.visits);
+  const rated = been.filter(p => p.rating);
+  const avg = rated.length ? (rated.reduce((s, p) => s + p.rating, 0) / rated.length).toFixed(1) : null;
+  const year = String(new Date().getFullYear());
+  const yearVisits = visits.filter(v => v.d.startsWith(year)).length;
+
+  const now = new Date(), months = [];
+  for (let i = 11; i >= 0; i--){
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push({ key:`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, m:d.getMonth() + 1, n:0 });
+  }
+  visits.forEach(v => { const mo = months.find(x => x.key === v.d.slice(0, 7)); if (mo) mo.n++; });
+  const maxM = Math.max(1, ...months.map(x => x.n));
+
+  const dist = [5,4,3,2,1].map(n => [n, rated.filter(p => p.rating === n).length]);
+  const maxD = Math.max(1, ...dist.map(d => d[1]));
+  const tags = allTags().slice(0, 10);
+  const top = rated.slice().sort((a, b) => b.rating - a.rating || b.visits.length - a.visits.length || b.updatedAt - a.updatedAt).slice(0, 3);
+  const regulars = been.filter(p => p.visits.length > 1).sort((a, b) => b.visits.length - a.visits.length).slice(0, 3);
+  const waiting = want.slice().sort((a, b) => a.createdAt - b.createdAt).slice(0, 3);
+  const medal = ['🥇','🥈','🥉'];
+
+  el.innerHTML = back + `
+    <div class="r-hero">
+      <span class="eyebrow">我的美食回顧</span>
+      <h2>吃過 <b>${been.length}</b> 家<br>去了 <b>${visits.length}</b> 次</h2>
+      <p>${want.length ? `還有 ${want.length} 家在等你` : '想吃清單都清空了！'}${avg ? ` · 平均 ${avg}★` : ''}${yearVisits ? ` · 今年吃了 ${yearVisits} 次` : ''}</p>
+    </div>
+    <div class="d-sec"><div class="sec-h"><span>每月足跡</span><span>最近 12 個月</span></div>
+      <div class="months">${months.map((x, i) => `<div class="mcol${i === 11 ? ' now' : ''}" title="${x.key}：${x.n} 次"><span class="mc">${x.n || ''}</span><span class="mtrack"><span class="mbar" style="height:${Math.round(x.n / maxM * 100)}%"></span></span><span class="ml">${x.m}月</span></div>`).join('')}</div>
+    </div>
+    ${rated.length ? `<div class="d-sec"><div class="sec-h"><span>評分分布</span><span>${rated.length} 家有打分</span></div>
+      ${dist.map(([n, c]) => `<div class="rrow"><span>${n}★</span><div class="rtrack"><i style="width:${Math.round(c / maxD * 100)}%"></i></div><b>${c}</b></div>`).join('')}
+    </div>` : ''}
+    ${top.length ? `<div class="d-sec"><div class="sec-h">🏆 心中排行</div><div class="mini-list">${top.map((p, i) => miniCard(p, `${medal[i]} ${p.rating}.0★`)).join('')}</div></div>` : ''}
+    ${regulars.length ? `<div class="d-sec"><div class="sec-h">🔁 最常回訪</div><div class="mini-list">${regulars.map(p => miniCard(p, `${p.visits.length} 次`)).join('')}</div></div>` : ''}
+    ${tags.length ? `<div class="d-sec"><div class="sec-h"><span>最常吃的類型</span><span>點一下篩選</span></div><div class="tagcloud">${tags.map(([t, n]) => `<button class="chip" data-rtag="${esc(t)}">${esc(t)}<small>${n}</small></button>`).join('')}</div></div>` : ''}
+    ${waiting.length ? `<div class="d-sec"><div class="sec-h">⏳ 放最久的想吃清單</div><div class="mini-list">${waiting.map(p => miniCard(p, `${daysSince(p.createdAt)} 天`)).join('')}</div></div>` : ''}`;
+  hydrate(el);
+}
+$('#viewRecap').addEventListener('click', e => {
+  if (e.target.closest('[data-r="back"]')) return showView('list');
+  const o = e.target.closest('[data-open]'); if (o) return openDetail(o.dataset.open);
+  const t = e.target.closest('[data-rtag]');
+  if (t){ state.tag = t.dataset.rtag; state.status = 'all'; showView('list'); render(); if (isMobile()) setSnap('half'); }
+});
+$('#recapBtn').onclick = () => {
+  if (view === 'recap') return showView('list');
+  renderRecap(); showView('recap'); $('#viewRecap').scrollTop = 0;
+  if (isMobile()) setSnap('full');
+};
+
 /* 今天吃什麼 */
 $('#diceBtn').onclick = () => {
   let pool = filtered().filter(p => p.status === 'want');
   if (!pool.length) pool = places.filter(p => p.status === 'want');
-  if (!pool.length){ toast('還沒有「想吃」的店，先存幾家吧'); return; }
+  if (!pool.length){ toast(places.length ? '想吃清單是空的，先存幾家吧' : '先加幾家想吃的店，再來骰'); return; }
   if (state.me){ const near = pool.filter(p => distKm(state.me, p) < 3); if (near.length) pool = near; }
   const pick = () => pool[Math.floor(Math.random() * pool.length)];
-  const finish = p => { toast(`🎉 今天就吃「${p.name}」！`, 3000); openDetail(p.id); };
+  const finish = p => { buzz(30); toast(`🎉 今天就吃「${p.name}」！`, 3000); openDetail(p.id); };
   if (reduceMotion || pool.length === 1) return finish(pick());
   let n = 0;
   const tick = () => { const p = pick(); toast('🎲 ' + p.name, 1000); if (++n < 12) setTimeout(tick, 50 + n * 14); else finish(p); };
   tick();
 };
 
-/* ---------- 手機抽屜 ---------- */
+/* ---------- 手機抽屜（跟著手指拖） ---------- */
 const isMobile = () => matchMedia('(max-width:760px)').matches;
 const sheetSnap = () => $('#sheet').dataset.snap;
-function setSnap(s){ $('#sheet').dataset.snap = s; document.body.dataset.snap = s; }
+function setSnap(s){ const sh = $('#sheet'); sh.style.height = ''; sh.dataset.snap = s; document.body.dataset.snap = s; }
 const ORDER = ['peek', 'half', 'full'];
-$('#grab').onclick = () => setSnap(sheetSnap() === 'peek' ? 'half' : sheetSnap() === 'half' ? 'full' : 'peek');
+let dragMoved = false;
+$('#grab').onclick = () => { if (dragMoved) return; setSnap(sheetSnap() === 'peek' ? 'half' : sheetSnap() === 'half' ? 'full' : 'peek'); };
 (() => {
-  let y0 = null;
-  const start = e => { y0 = e.touches[0].clientY; };
+  const sh = $('#sheet');
+  let y0 = null, h0 = 0, t0 = 0;
+  const snapsPx = () => ({ peek:162, half:innerHeight * 0.56, full:innerHeight - 56 });
+  const nearest = h => { const s = snapsPx(); return ORDER.reduce((a, k) => Math.abs(s[k] - h) < Math.abs(s[a] - h) ? k : a, 'half'); };
+  const start = e => { if (!isMobile() || e.target.closest('input,select,.menu')) return; y0 = e.touches[0].clientY; h0 = sh.getBoundingClientRect().height; t0 = Date.now(); dragMoved = false; };
+  const move = e => {
+    if (y0 == null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (!dragMoved && Math.abs(dy) < 8) return;
+    dragMoved = true; sh.style.transition = 'none';
+    const s = snapsPx();
+    sh.style.height = Math.max(s.peek - 30, Math.min(s.full, h0 - dy)) + 'px';
+  };
   const end = e => {
     if (y0 == null) return;
     const dy = e.changedTouches[0].clientY - y0; y0 = null;
-    if (Math.abs(dy) < 40) return;
-    const i = ORDER.indexOf(sheetSnap());
-    setSnap(ORDER[Math.max(0, Math.min(2, i + (dy < 0 ? 1 : -1)))]);
+    sh.style.transition = '';
+    if (!dragMoved) return;
+    const v = dy / Math.max(1, Date.now() - t0);
+    let target = nearest(h0 - dy);
+    if (Math.abs(v) > 0.45){ const i = ORDER.indexOf(nearest(h0)); target = ORDER[Math.max(0, Math.min(2, i + (v < 0 ? 1 : -1)))]; }
+    setSnap(target);
+    setTimeout(() => { dragMoved = false; }, 50);
   };
-  for (const el of [$('#grab'), $('#sheetHead')]){ el.addEventListener('touchstart', start, { passive:true }); el.addEventListener('touchend', end); }
+  for (const el of [$('#grab'), $('#sheetHead')]){
+    el.addEventListener('touchstart', start, { passive:true });
+    el.addEventListener('touchmove', move, { passive:true });
+    el.addEventListener('touchend', end);
+  }
+  // 拖動後不要誤觸按鈕
+  $('#sheetHead').addEventListener('click', e => { if (dragMoved){ e.stopPropagation(); e.preventDefault(); } }, true);
 })();
 setSnap(isMobile() && places.length ? 'peek' : 'half');
 map.on('click', () => { if (isMobile() && sheetSnap() === 'full') setSnap('half'); });
@@ -885,6 +1270,37 @@ function locate(fly = true){
 }
 $('#locBtn').onclick = () => locate(true).catch(() => {});
 
+/* ---------- 安裝到主畫面 ---------- */
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; updateInstallUI(); });
+addEventListener('appinstalled', () => { installEvt = null; updateInstallUI(); toast('🎉 已安裝到主畫面'); });
+function updateInstallUI(){
+  const can = !isStandalone && (installEvt || isIOS);
+  $('#mInstall').hidden = !can;
+  const tip = $('#installTip');
+  if (!can){ tip.hidden = true; return; }
+  tip.hidden = false;
+  tip.innerHTML = isIOS && !installEvt
+    ? '📲 <b>加到主畫面用起來更像 APP</b><br>在 Safari 點下方「分享」⬆️，選「加入主畫面」。資料也比較不會被系統清掉。'
+    : '📲 <b>可以安裝到主畫面</b><br>之後從桌面圖示打開，就像一般 APP。<br><button class="btn" id="tipInstall" style="margin-top:8px">安裝</button>';
+  const b = $('#tipInstall'); if (b) b.onclick = doInstall;
+}
+async function doInstall(){
+  if (installEvt){
+    installEvt.prompt();
+    try { await installEvt.userChoice; } catch {}
+    installEvt = null; updateInstallUI();
+  } else if (isIOS) toast('在 Safari 點「分享」⬆️ →「加入主畫面」', 6000);
+}
+updateInstallUI();
+
+/* 歡迎畫面 */
+function showWelcome(){ updateInstallUI(); $('#welcome').showModal(); }
+$('#welStart').onclick = () => { lsSet('foodmap.welcomed', '1'); $('#welcome').close(); };
+$('#welcome').addEventListener('close', () => lsSet('foodmap.welcomed', '1'));
+
 /* ---------- 選單／備份 ---------- */
 function updateBackupHint(){
   const t = +lsGet(KEY_EXPORT);
@@ -897,19 +1313,30 @@ $('#menuBtn').onclick = e => { e.stopPropagation(); updateBackupHint(); $('#menu
 document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) $('#menu').hidden = true; });
 $('#menu').addEventListener('click', e => {
   const b = e.target.closest('[data-m]'); if (!b) return;
+  const m = b.dataset.m;
+  if (m === 'theme'){
+    const cur = lsGet('foodmap.theme') || 'system';
+    const next = { system:'light', light:'dark', dark:'system' }[cur] || 'system';
+    lsSet('foodmap.theme', next); applyTheme(); toast('🌓 外觀：' + THEME_NAMES[next], 1500);
+    return;
+  }
   $('#menu').hidden = true;
-  if (b.dataset.m === 'fit') fitAll(true);
-  if (b.dataset.m === 'export') exportData(true);
-  if (b.dataset.m === 'export-lite') exportData(false);
-  if (b.dataset.m === 'import') $('#importFile').click();
+  if (m === 'fit') fitAll(true);
+  if (m === 'install') doInstall();
+  if (m === 'welcome') showWelcome();
+  if (m === 'export') exportData(true);
+  if (m === 'export-lite') exportData(false);
+  if (m === 'import') $('#importFile').click();
 });
 function fitAll(warn){
   if (!places.length){ if (warn) toast('還沒有店家'); return; }
-  const pad = isMobile() ? { paddingTopLeft:[40, 60], paddingBottomRight:[40, sheetHeightPx() + 30], maxZoom:16 } : { padding:[50, 50], maxZoom:16 };
+  const shH = isMobile() ? $('#sheet').getBoundingClientRect().height : 0;
+  const pad = isMobile() ? { paddingTopLeft:[40, 60], paddingBottomRight:[40, shH + 30], maxZoom:16 } : { padding:[50, 50], maxZoom:16 };
   map.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lng])), pad);
 }
 async function exportData(withPhotos){
-  const data = { app:'my-food-map', version:2, exportedAt:new Date().toISOString(), places };
+  finalizeDelete();
+  const data = { app:'my-food-map', version:3, exportedAt:new Date().toISOString(), places };
   let nPhotos = 0;
   if (withPhotos){
     toast('💾 整理照片中…', 15000);
@@ -962,7 +1389,7 @@ $('#importFile').onchange = async e => {
       p.photos = have;
       const i = places.findIndex(x => x.id === p.id);
       if (i < 0){ places.push(p); added++; }
-      else if ((p.updatedAt || 0) > (places[i].updatedAt || 0)){
+      else if (p.updatedAt > places[i].updatedAt){
         places[i].photos.filter(id => !p.photos.includes(id)).forEach(forgetPhoto);
         places[i] = p; updated++;
       }
@@ -971,31 +1398,17 @@ $('#importFile').onchange = async e => {
     toast(`📂 匯入完成：新增 ${added}、更新 ${updated}${nPhotos ? `、照片 ${nPhotos} 張` : ''}`);
   } catch (err){ toast('匯入失敗：' + (err.message || '檔案讀不到')); }
 };
-function normalize(r){
-  return {
-    id: String(r.id || uid()), name: String(r.name).slice(0, 80),
-    status: r.status === 'been' ? 'been' : 'want',
-    rating: Math.max(0, Math.min(5, parseInt(r.rating) || 0)),
-    tags: Array.isArray(r.tags) ? r.tags.map(String).filter(Boolean) : [],
-    price: ['$','$$','$$$','$$$$'].includes(r.price) ? r.price : '',
-    emoji: EMOJIS.includes(r.emoji) ? r.emoji : '',
-    photos: Array.isArray(r.photos) ? r.photos.filter(x => typeof x === 'string' && /^ph_[\w]+$/.test(x)).slice(0, MAX_PHOTOS) : [],
-    dishes: String(r.dishes || ''), note: String(r.note || ''), address: String(r.address || ''),
-    visitedAt: /^\d{4}-\d{2}-\d{2}$/.test(r.visitedAt || '') ? r.visitedAt : '',
-    lat: +r.lat, lng: +r.lng, createdAt: +r.createdAt || Date.now(), updatedAt: +r.updatedAt || Date.now()
-  };
-}
 
 /* ---------- 表單 ---------- */
 const dlg = $('#dlg');
 const F = { id:null, status:'want', rating:0, price:'', emoji:'', lat:null, lng:null, photos:[], added:new Set(), pending:0, saved:false, keep:false };
 
-$('#fStars').innerHTML = [1,2,3,4,5].map(n => `<button type="button" data-n="${n}" aria-label="${n} 星">★</button>`).join('') + '<span class="lv"></span>';
+$('#fStars').innerHTML = starButtons();
 $('#fEmojiGrid').innerHTML = `<button type="button" class="auto" data-e="">自動</button>` + EMOJIS.map(e => `<button type="button" data-e="${e}">${e}</button>`).join('');
 
 function openForm(p, preset = {}){
   const isEdit = !!(p && p.id);
-  const d = Object.assign({ name:'', status:'want', rating:0, tags:[], price:'', emoji:'', dishes:'', note:'', address:'', lat:null, lng:null, visitedAt:'' }, p || {}, preset);
+  const d = Object.assign({ name:'', status:'want', rating:0, tags:[], price:'', emoji:'', dishes:'', note:'', address:'', phone:'', link:'', lat:null, lng:null, visitedAt:'', photos:[] }, p || {}, preset);
   F.id = isEdit ? d.id : null; F.status = d.status; F.rating = d.rating || 0; F.price = d.price || ''; F.emoji = d.emoji || '';
   F.lat = d.lat; F.lng = d.lng;
   F.photos = [...(d.photos || [])]; F.added = new Set(); F.pending = 0; F.saved = false; F.keep = false;
@@ -1003,9 +1416,11 @@ function openForm(p, preset = {}){
   $('#fName').value = d.name; $('#fDate').value = d.visitedAt || '';
   $('#fTags').value = (d.tags || []).join(', ');
   $('#fDishes').value = d.dishes; $('#fNote').value = d.note; $('#fAddr').value = d.address;
+  $('#fPhone').value = d.phone || ''; $('#fLink').value = d.link || '';
+  $('#fMore').open = isEdit && !!(d.tags.length || d.price || d.dishes || d.note || d.phone || d.link);
   $('#fSearch').value = ''; $('#fResults').innerHTML = ''; $('#fEmojiGrid').hidden = true;
   $('#fTitle').textContent = isEdit ? (preset.status === 'been' && p.status === 'want' ? '吃起來怎麼樣？' : '編輯店家') : '新增一家店';
-  $('#fDel').hidden = !isEdit; disarmDelete();
+  $('#fDel').hidden = !isEdit;
   syncForm();
   if (!isEdit && F.lat != null) reverseFill();
   if (!dlg.open) dlg.showModal();
@@ -1018,16 +1433,15 @@ function parseTags(s){ return [...new Set(s.split(/[,，、\s]+/).map(t => t.tri
 function syncForm(){
   $('#fStatus').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === F.status));
   $('#fBeenBox').hidden = F.status !== 'been';
-  $('#fStars').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.n <= F.rating));
-  $('#fStars .lv').textContent = RATING_TEXT[F.rating] || '點星星打分數';
+  paintStars($('#fStars'), F.rating);
   $('#fPrice').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === F.price));
   $('#fEmojiBtn').textContent = F.emoji || guessEmoji($('#fName').value, parseTags($('#fTags').value));
   $('#fEmojiGrid').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.e === F.emoji));
   const loc = $('#fLoc');
   if (F.lat != null){ loc.className = 'loc-now ok'; loc.textContent = '✓ 位置已設定'; }
-  else { loc.className = 'loc-now unset'; loc.textContent = '● 還沒設定位置'; }
+  else { loc.className = 'loc-now unset'; loc.textContent = '● 還沒設定位置（必填）'; }
   const cur = parseTags($('#fTags').value);
-  $('#fTagSug').innerHTML = allTags().filter(t => !cur.includes(t)).slice(0, 15).map(t => `<button type="button" class="chip" data-t="${esc(t)}">＋ ${esc(t)}</button>`).join('');
+  $('#fTagSug').innerHTML = allTags().map(t => t[0]).filter(t => !cur.includes(t)).slice(0, 15).map(t => `<button type="button" class="chip" data-t="${esc(t)}">＋ ${esc(t)}</button>`).join('');
 }
 
 $('#fStatus').onclick = e => {
@@ -1038,8 +1452,7 @@ $('#fStatus').onclick = e => {
 };
 $('#fStars').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  const n = +b.dataset.n; F.rating = F.rating === n ? 0 : n; syncForm();
-  $('#fStars').querySelectorAll('button.on').forEach((s, i) => { s.classList.remove('pop'); void s.offsetWidth; s.style.animationDelay = i * 40 + 'ms'; s.classList.add('pop'); });
+  const n = +b.dataset.n; F.rating = F.rating === n ? 0 : n; syncForm(); popStars($('#fStars'));
 };
 $('#fPrice').onclick = e => { const b = e.target.closest('button'); if (!b) return; F.price = b.dataset.v; syncForm(); };
 $('#fEmojiBtn').onclick = () => { $('#fEmojiGrid').hidden = !$('#fEmojiGrid').hidden; };
@@ -1056,7 +1469,7 @@ function renderFormPhotos(){
   const g = $('#fPhotos');
   g.innerHTML = F.photos.map(id => `<div class="ph"><img data-photo="${id}" alt="照片"><button type="button" class="x" data-rm="${id}" aria-label="移除這張">✕</button></div>`).join('')
     + '<div class="ph loading"></div>'.repeat(F.pending)
-    + (F.photos.length + F.pending < MAX_PHOTOS ? `<button type="button" class="ph-add" id="fPhAdd"><b>📷</b>${F.photos.length ? '再加' : '加照片'}</button>` : '');
+    + (F.photos.length + F.pending < MAX_PHOTOS ? `<button type="button" class="ph-add"><b>📷</b>${F.photos.length ? '再加' : '加照片'}</button>` : '');
   $('#fPhCount').textContent = F.photos.length ? `${F.photos.length}/${MAX_PHOTOS}` : '';
   hydrate(g);
 }
@@ -1182,48 +1595,87 @@ async function reverseFill(){
   } catch {}
 }
 
-/* 儲存／刪除 */
+/* 儲存 */
 $('#form').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('#fName').value.trim();
   if (!name){ toast('先幫這家店取個名字'); $('#fName').focus(); return; }
-  if (F.lat == null){ toast('還沒設定位置喔'); return; }
+  if (F.lat == null){ toast('還沒設定位置喔'); $('#fLoc').scrollIntoView({ block:'center', behavior:'smooth' }); return; }
   if (F.pending){ toast('照片還在處理，等一下下'); return; }
   const now = Date.now();
-  const old = places.find(x => x.id === F.id);
+  const old = findPlace(F.id);
   if (old) old.photos.filter(id => !F.photos.includes(id)).forEach(forgetPhoto);
   F.added.forEach(id => { if (!F.photos.includes(id)) forgetPhoto(id); });
+  let visits = old ? old.visits.map(v => ({ ...v })) : [];
+  const date = DATE_RE.test($('#fDate').value) ? $('#fDate').value : today();
+  if (F.status === 'been'){
+    if (!visits.length) visits = [{ d:date, note:'' }];
+    else visits[0].d = date;
+  } else visits = [];
   const p = normalize({
     id: F.id || uid(), name, status: F.status, rating: F.status === 'been' ? F.rating : 0, emoji: F.emoji, photos: F.photos,
     tags: parseTags($('#fTags').value), price: F.price, dishes: $('#fDishes').value.trim(), note: $('#fNote').value.trim(),
-    address: $('#fAddr').value.trim(), visitedAt: F.status === 'been' ? $('#fDate').value : '',
+    address: $('#fAddr').value.trim(), phone: $('#fPhone').value.trim(), link: $('#fLink').value.trim(), visits,
     lat: F.lat, lng: F.lng, createdAt: old ? old.createdAt : now, updatedAt: now
   });
   const becameBeen = old && old.status === 'want' && p.status === 'been';
   if (old) places[places.indexOf(old)] = p; else { places.push(p); state.dropId = p.id; }
-  save(); F.saved = true; dlg.close();
+  save(); F.saved = true; dlg.close(); buzz();
   state.sel = p.id;
   render(); openDetail(p.id, !old);
   toast(becameBeen ? `😋 吃過「${p.name}」了！` : old ? '✓ 已更新' : `✨ 已加入「${p.name}」`);
 });
-let delTimer;
-function disarmDelete(){ clearTimeout(delTimer); const b = $('#fDel'); b.classList.remove('armed'); b.textContent = '刪除'; }
-$('#fDel').onclick = () => {
-  const b = $('#fDel');
-  if (!b.classList.contains('armed')){ b.classList.add('armed'); b.textContent = '再按一次刪除'; delTimer = setTimeout(disarmDelete, 3000); return; }
-  const p = places.find(x => x.id === F.id); if (!p) return;
-  p.photos.forEach(forgetPhoto);
-  places = places.filter(x => x.id !== p.id); save(); dlg.close(); closeDetail(); render(); toast(`🗑️ 已刪除「${p.name}」`);
-};
+
+/* 刪除（可以復原） */
+let pendingDel = null;
+function finalizeDelete(){
+  if (!pendingDel) return;
+  clearTimeout(pendingDel.timer);
+  pendingDel.p.photos.forEach(forgetPhoto);
+  pendingDel = null;
+}
+function deletePlace(p){
+  finalizeDelete();
+  const idx = places.indexOf(p); if (idx < 0) return;
+  places.splice(idx, 1); save();
+  showView('list'); render();
+  pendingDel = { p, idx, timer:setTimeout(finalizeDelete, 8000) };
+  toast(`🗑️ 已刪除「${p.name}」`, 8000, { label:'復原', fn: () => {
+    if (!pendingDel || pendingDel.p !== p) return;
+    clearTimeout(pendingDel.timer);
+    places.splice(Math.min(pendingDel.idx, places.length), 0, p); pendingDel = null;
+    save(); render(); openDetail(p.id); toast('↩️ 已復原');
+  } });
+}
+$('#fDel').onclick = () => { const p = findPlace(F.id); if (!p) return; dlg.close(); deletePlace(p); };
 $('#fCancel').onclick = $('#fClose').onclick = () => dlg.close();
 
 /* 新增入口 */
 $('#addBtn').onclick = () => openForm(null);
 map.on('contextmenu', e => openForm(null, { lat:e.latlng.lat, lng:e.latlng.lng }));
 
+/* 鍵盤快捷鍵（電腦） */
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+  if (e.target.matches('input,textarea,select')){ if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.key === 'n' || e.key === 'N'){ e.preventDefault(); openForm(null); }
+  else if (e.key === '/'){ e.preventDefault(); showView('list'); if (isMobile()) setSnap('full'); $('#q').focus(); }
+  else if (e.key === 'Escape' && view !== 'list') showView('list');
+});
+
 /* ---------- 啟動 ---------- */
 render();
 fitAll(false);
+if (!lsGet('foodmap.welcomed') && !places.length) setTimeout(showWelcome, 400);
+
+// 清掉沒有店家在用的照片（例如刪除後關掉 APP）
+setTimeout(async () => {
+  try {
+    if (dlg.open || pendingDel) return;
+    const used = new Set(places.flatMap(p => p.photos));
+    for (const k of await PhotoDB.keys()) if (!used.has(k) && !F.added.has(k)) await PhotoDB.del(k);
+  } catch {}
+}, 5000);
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
